@@ -10,6 +10,7 @@ import com.semosan.api.domain.mountain.dto.response.MountainLikeToggleResponse;
 import com.semosan.api.domain.mountain.dto.response.MountainListResponse;
 import com.semosan.api.domain.mountain.dto.response.MountainMapListResponse;
 import com.semosan.api.domain.mountain.dto.response.MountainRecommendationResponse;
+import com.semosan.api.domain.mountain.enums.MountainTheme;
 import com.semosan.api.domain.mountain.service.MountainLikeService;
 import com.semosan.api.domain.mountain.service.MountainService;
 import lombok.RequiredArgsConstructor;
@@ -33,9 +34,10 @@ public class MountainController implements MountainControllerDocs {
     @Override
     public ResponseEntity<ApiResponse<PageResponse<MountainListResponse>>> getMountains(
             @AuthenticationPrincipal Long userId,
+            @RequestParam(required = false) MountainTheme theme,
             @PageableDefault(size = 10, sort = "name") Pageable pageable
     ) {
-        PageResponse<MountainListResponse> response = PageResponse.from(mountainService.getMountains(userId, pageable));
+        PageResponse<MountainListResponse> response = PageResponse.from(mountainService.getMountains(userId, theme, pageable));
         return ApiResponse.success(SuccessStatus.MOUNTAIN_LIST_SUCCESS, response);
     }
 
@@ -44,9 +46,10 @@ public class MountainController implements MountainControllerDocs {
     public ResponseEntity<ApiResponse<PageResponse<MountainListResponse>>> searchMountains(
             @AuthenticationPrincipal Long userId,
             @RequestParam String keyword,
+            @RequestParam(required = false) MountainTheme theme,
             @PageableDefault(size = 10) Pageable pageable
     ) {
-        PageResponse<MountainListResponse> response = PageResponse.from(mountainService.searchMountains(userId, keyword, pageable));
+        PageResponse<MountainListResponse> response = PageResponse.from(mountainService.searchMountains(userId, keyword, theme, pageable));
         return ApiResponse.success(SuccessStatus.MOUNTAIN_SEARCH_SUCCESS, response);
     }
 

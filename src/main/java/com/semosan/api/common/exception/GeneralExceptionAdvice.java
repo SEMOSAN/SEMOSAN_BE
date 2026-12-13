@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 @Slf4j
@@ -109,6 +111,22 @@ public class GeneralExceptionAdvice extends ResponseEntityExceptionHandler {
                         .findFirst()
                 )
                 .orElse(errorStatus.getMessage());
+
+        ApiResponse<Void> body = createApiResponse(errorStatus, errorMessage);
+        return handleExceptionInternal(e, body, headers, statusCode, webRequest);
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleTypeMismatch(
+            TypeMismatchException e,
+            HttpHeaders headers,
+            HttpStatusCode statusCode,
+            WebRequest webRequest
+    ) {
+        BaseStatus errorStatus = ErrorStatus.BAD_REQUEST;
+        String errorMessage = e instanceof MethodArgumentTypeMismatchException mismatch
+                ? mismatch.getName() + ": 올바르지 않은 값입니다."
+                : errorStatus.getMessage();
 
         ApiResponse<Void> body = createApiResponse(errorStatus, errorMessage);
         return handleExceptionInternal(e, body, headers, statusCode, webRequest);

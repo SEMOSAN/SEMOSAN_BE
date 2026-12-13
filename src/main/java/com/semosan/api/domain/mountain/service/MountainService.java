@@ -9,7 +9,11 @@ import com.semosan.api.domain.mountain.dto.response.MountainMapResponse;
 import com.semosan.api.domain.mountain.dto.response.MountainRecommendationResponse;
 import com.semosan.api.domain.mountain.entity.Course;
 import com.semosan.api.domain.mountain.entity.Mountain;
+import com.semosan.api.domain.mountain.entity.MountainThemeSetting;
+import com.semosan.api.domain.mountain.entity.MountainThemeSpot;
 import com.semosan.api.domain.mountain.enums.FitnessLevel;
+import com.semosan.api.domain.mountain.enums.MountainTheme;
+import com.semosan.api.domain.mountain.repository.projection.MountainMapProjection;
 import com.semosan.api.domain.mountain.repository.*;
 import com.semosan.api.domain.hiking.repository.HikingMemberRepository;
 import com.semosan.api.domain.mountain.service.recommendation.FitnessLevelCalculator;
@@ -20,6 +24,7 @@ import com.semosan.api.domain.user.enums.user.OnboardingStatus;
 import com.semosan.api.domain.user.service.UserReader;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,14 +53,20 @@ public class MountainService {
     private final CourseRepository courseRepository;
     private final MountainDetailQueryRepository mountainDetailQueryRepository;
     private final MountainLikeRepository mountainLikeRepository;
+    private final MountainThemeSettingRepository mountainThemeSettingRepository;
+    private final MountainThemeSpotRepository mountainThemeSpotRepository;
     private final HikingMemberRepository hikingMemberRepository;
     private final UserReader userReader;
     private final FitnessLevelCalculator fitnessLevelCalculator;
     private final TrackScorer trackScorer;
 
-    public Page<MountainListResponse> getMountains(Long userId, Pageable pageable) {
+    public Page<MountainListResponse> getMountains(Long userId, MountainTheme theme, Pageable pageable) {
         userReader.findActiveUserById(userId);
-        return toListResponse(userId, mountainRepository.findByIsPublicTrue(pageable));
+        if (theme == null) {
+            return toListResponse(userId, mountainRepository.findByIsPublicTrue(pageable));
+        }
+        Pageable unsorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+        return toListResponse(userId, mountainRepository.findPublicByTheme(theme, unsorted));
     }
 
     public MountainMapListResponse getMountainsForMap(
@@ -77,13 +88,42 @@ public class MountainService {
         double resolvedNeLat = useDefault ? DEFAULT_SEOUL_NE_LAT : neLat;
         double resolvedNeLng = useDefault ? DEFAULT_SEOUL_NE_LNG : neLng;
 
-        List<MountainMapResponse> mountains = mountainRepository
-                .findInBBoxWithUserHikingStats(userId, resolvedSwLat, resolvedSwLng, resolvedNeLat, resolvedNeLng)
-                .stream()
-                .map(MountainMapResponse::from)
+        List<MountainMapProjection> projections = mountainRepository
+                .findInBBoxWithUserHikingStats(userId, resolvedSwLat, resolvedSwLng, resolvedNeLat, resolvedNeLng);
+        List<MountainTheme> activeThemes = findActiveThemes();
+        Map<Long, List<MountainTheme>> themesByMountainId = findThemesByMountainId(activeThemes, projections);
+
+        List<MountainMapResponse> mountains = projections.stream()
+                .map(projection -> MountainMapResponse.from(
+                        projection,
+                        themesByMountainId.getOrDefault(projection.getId(), List.of())
+                ))
                 .toList();
         boolean hasHikingRecord = hikingMemberRepository.existsByUser_Id(userId);
-        return MountainMapListResponse.of(hasHikingRecord, mountains);
+        return MountainMapListResponse.of(hasHikingRecord, activeThemes, mountains);
+    }
+
+    private List<MountainTheme> findActiveThemes() {
+        return mountainThemeSettingRepository.findByIsActiveTrue().stream()
+                .map(MountainThemeSetting::getTheme)
+                .sorted(MountainTheme.BY_PRIORITY)
+                .toList();
+    }
+
+    private Map<Long, List<MountainTheme>> findThemesByMountainId(
+            List<MountainTheme> activeThemes,
+            List<MountainMapProjection> projections
+    ) {
+        if (activeThemes.isEmpty() || projections.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> mountainIds = projections.stream().map(MountainMapProjection::getId).toList();
+        return mountainThemeSpotRepository.findByThemesAndMountainIds(activeThemes, mountainIds).stream()
+                .sorted(Comparator.comparing(MountainThemeSpot::getTheme, MountainTheme.BY_PRIORITY))
+                .collect(Collectors.groupingBy(
+                        spot -> spot.getMountain().getId(),
+                        Collectors.mapping(MountainThemeSpot::getTheme, Collectors.toList())
+                ));
     }
 
     public List<MountainRecommendationResponse> getRecommendedMountains(
@@ -159,12 +199,20 @@ public class MountainService {
         }
     }
 
-    public Page<MountainListResponse> searchMountains(Long userId, String keyword, Pageable pageable) {
+    public Page<MountainListResponse> searchMountains(
+            Long userId,
+            String keyword,
+            MountainTheme theme,
+            Pageable pageable
+    ) {
         userReader.findActiveUserById(userId);
         if (keyword == null || keyword.isBlank()) {
             throw new GeneralException(ErrorStatus.BAD_REQUEST);
         }
-        return toListResponse(userId, mountainRepository.searchByKeyword(keyword.trim(), pageable));
+        Page<Mountain> mountains = theme == null
+                ? mountainRepository.searchByKeyword(keyword.trim(), pageable)
+                : mountainRepository.searchByKeywordAndTheme(keyword.trim(), theme, pageable);
+        return toListResponse(userId, mountains);
     }
 
     public MountainDetailResponse getMountainDetail(Long userId, Long mountainId) {

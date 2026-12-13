@@ -43,10 +43,10 @@ class MountainControllerTest {
     void getMountainsReturnsPagedSuccessResponse() {
         PageRequest pageable = PageRequest.of(0, 10);
         MountainListResponse mountain = mountainListResponse();
-        when(mountainService.getMountains(1L, pageable)).thenReturn(new PageImpl<>(List.of(mountain), pageable, 1));
+        when(mountainService.getMountains(1L, null, pageable)).thenReturn(new PageImpl<>(List.of(mountain), pageable, 1));
 
         ResponseEntity<ApiResponse<PageResponse<MountainListResponse>>> response =
-                mountainController.getMountains(1L, pageable);
+                mountainController.getMountains(1L, null, pageable);
 
         assertThat(response.getStatusCode()).isEqualTo(SuccessStatus.MOUNTAIN_LIST_SUCCESS.getHttpStatus());
         assertThat(response.getBody().getData().content()).containsExactly(mountain);
@@ -55,19 +55,19 @@ class MountainControllerTest {
     @Test
     void searchMountainsReturnsPagedSuccessResponse() {
         PageRequest pageable = PageRequest.of(0, 10);
-        when(mountainService.searchMountains(1L, "관악", pageable))
+        when(mountainService.searchMountains(1L, "관악", null, pageable))
                 .thenReturn(new PageImpl<>(List.of(mountainListResponse()), pageable, 1));
 
         ResponseEntity<ApiResponse<PageResponse<MountainListResponse>>> response =
-                mountainController.searchMountains(1L, "관악", pageable);
+                mountainController.searchMountains(1L, "관악", null, pageable);
 
         assertThat(response.getStatusCode()).isEqualTo(SuccessStatus.MOUNTAIN_SEARCH_SUCCESS.getHttpStatus());
-        verify(mountainService).searchMountains(1L, "관악", pageable);
+        verify(mountainService).searchMountains(1L, "관악", null, pageable);
     }
 
     @Test
     void getMountainsForMapReturnsSuccessResponse() {
-        MountainMapListResponse mapResponse = new MountainMapListResponse(true, List.of());
+        MountainMapListResponse mapResponse = new MountainMapListResponse(true, List.of(), List.of());
         when(mountainService.getMountainsForMap(1L, null, null, null, null)).thenReturn(mapResponse);
 
         ResponseEntity<ApiResponse<MountainMapListResponse>> response =

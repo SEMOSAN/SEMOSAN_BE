@@ -1,7 +1,10 @@
 package com.semosan.api.domain.mountain.dto.response;
 
+import com.semosan.api.domain.mountain.enums.MountainTheme;
 import com.semosan.api.domain.mountain.repository.projection.MountainMapProjection;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -13,7 +16,7 @@ class MountainMapResponseTest {
     void fromMarksVisitedWhenVisitCountIsPositive() {
         MountainMapProjection projection = projection(3L);
 
-        MountainMapResponse response = MountainMapResponse.from(projection);
+        MountainMapResponse response = MountainMapResponse.from(projection, List.of(MountainTheme.SUNRISE));
 
         assertThat(response.id()).isEqualTo(1L);
         assertThat(response.name()).isEqualTo("관악산");
@@ -22,13 +25,14 @@ class MountainMapResponseTest {
         assertThat(response.visited()).isTrue();
         assertThat(response.visitCount()).isEqualTo(3L);
         assertThat(response.imageUrl()).isEqualTo("image.jpg");
+        assertThat(response.themes()).containsExactly(MountainTheme.SUNRISE);
     }
 
     @Test
     void fromUsesZeroVisitCountWhenProjectionVisitCountIsNull() {
         MountainMapProjection projection = projection(null);
 
-        MountainMapResponse response = MountainMapResponse.from(projection);
+        MountainMapResponse response = MountainMapResponse.from(projection, List.of(MountainTheme.SUNRISE));
 
         assertThat(response.visited()).isFalse();
         assertThat(response.visitCount()).isZero();
@@ -38,7 +42,7 @@ class MountainMapResponseTest {
     void fromMarksNotVisitedWhenVisitCountIsZero() {
         MountainMapProjection projection = projection(0L);
 
-        MountainMapResponse response = MountainMapResponse.from(projection);
+        MountainMapResponse response = MountainMapResponse.from(projection, List.of(MountainTheme.SUNRISE));
 
         assertThat(response.visited()).isFalse();
         assertThat(response.visitCount()).isZero();
