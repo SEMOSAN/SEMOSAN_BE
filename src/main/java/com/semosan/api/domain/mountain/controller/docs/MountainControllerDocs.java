@@ -8,6 +8,7 @@ import com.semosan.api.domain.mountain.dto.response.MountainLikeToggleResponse;
 import com.semosan.api.domain.mountain.dto.response.MountainListResponse;
 import com.semosan.api.domain.mountain.dto.response.MountainMapListResponse;
 import com.semosan.api.domain.mountain.dto.response.MountainRecommendationResponse;
+import com.semosan.api.domain.mountain.enums.MountainTheme;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -28,33 +29,48 @@ public interface MountainControllerDocs {
 
     @Operation(
             summary = "산 목록 조회",
-            description = "등록된 모든 산의 목록을 조회합니다."
+            description = "등록된 모든 산의 목록을 조회합니다. "
+                    + "theme 을 주면 해당 시즌 테마의 명소만 지정된 노출 순서로 반환하며 이때 sort 는 무시됩니다. "
+                    + "테마가 꺼져 있어도 조회는 가능합니다."
     )
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(
                     responseCode = "200",
                     description = "산 목록 조회 성공"
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "400",
+                    description = "정의되지 않은 theme 값 (COM_400)"
             )
     })
     ResponseEntity<ApiResponse<PageResponse<MountainListResponse>>> getMountains(
             @AuthenticationPrincipal Long userId,
+            @Parameter(description = "시즌 테마 필터 (SUNRISE, SNOW). 생략하면 전체 목록")
+            @RequestParam(required = false) MountainTheme theme,
             @PageableDefault(size = 10) Pageable pageable
     );
 
     @Operation(
             summary = "산 검색",
-            description = "산 이름 또는 주소로 검색합니다."
+            description = "산 이름 또는 주소로 검색합니다. "
+                    + "theme 을 주면 검색 결과 중 해당 시즌 테마의 명소만 반환합니다."
     )
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(
                     responseCode = "200",
                     description = "산 검색 성공"
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "400",
+                    description = "키워드가 비어 있거나 정의되지 않은 theme 값 (COM_400)"
             )
     })
     ResponseEntity<ApiResponse<PageResponse<MountainListResponse>>> searchMountains(
             @AuthenticationPrincipal Long userId,
             @Parameter(description = "검색 키워드 (산 이름 또는 주소)", required = true)
             @RequestParam String keyword,
+            @Parameter(description = "시즌 테마 필터 (SUNRISE, SNOW). 생략하면 필터 없음")
+            @RequestParam(required = false) MountainTheme theme,
             @PageableDefault(size = 10) Pageable pageable
     );
 
@@ -62,6 +78,9 @@ public interface MountainControllerDocs {
             summary = "지도 영역 내 산 조회 (홈 화면)",
             description = "지도 화면에 표시할 산 목록을 BBox(남서/북동 좌표) 기준으로 조회합니다. "
                     + "로그인한 사용자의 등산 기록을 기반으로 visited, visitCount, imageUrl이 채워집니다. "
+                    + "activeThemes 는 현재 켜져 있는 시즌 테마(SUNRISE, SNOW)이며 꺼져 있으면 빈 배열입니다. "
+                    + "여러 개면 앞에 있는 테마가 우선입니다. "
+                    + "각 산의 themes 에는 그 산이 속한 테마 중 켜져 있는 것만 담깁니다. "
                     + "BBox 4개 좌표가 모두 비어있으면 서울 기본 영역이 적용됩니다. "
                     + "1~3개만 채워진 부분 입력은 의도가 모호하므로 400 으로 거부합니다."
     )

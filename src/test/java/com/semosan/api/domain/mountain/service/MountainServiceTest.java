@@ -9,13 +9,18 @@ import com.semosan.api.domain.mountain.dto.response.MountainMapListResponse;
 import com.semosan.api.domain.mountain.dto.response.MountainRecommendationResponse;
 import com.semosan.api.domain.mountain.entity.Course;
 import com.semosan.api.domain.mountain.entity.Mountain;
+import com.semosan.api.domain.mountain.entity.MountainThemeSetting;
+import com.semosan.api.domain.mountain.entity.MountainThemeSpot;
 import com.semosan.api.domain.mountain.enums.AmenityType;
 import com.semosan.api.domain.mountain.enums.Difficulty;
+import com.semosan.api.domain.mountain.enums.MountainTheme;
 import com.semosan.api.domain.mountain.enums.TransportationType;
 import com.semosan.api.domain.mountain.repository.CourseRepository;
 import com.semosan.api.domain.mountain.repository.MountainDetailQueryRepository;
 import com.semosan.api.domain.mountain.repository.MountainLikeRepository;
 import com.semosan.api.domain.mountain.repository.MountainRepository;
+import com.semosan.api.domain.mountain.repository.MountainThemeSettingRepository;
+import com.semosan.api.domain.mountain.repository.MountainThemeSpotRepository;
 import com.semosan.api.domain.mountain.repository.projection.MountainMapProjection;
 import com.semosan.api.domain.mountain.service.recommendation.FitnessLevelCalculator;
 import com.semosan.api.domain.mountain.service.recommendation.TrackScorer;
@@ -38,6 +43,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.lang.reflect.Constructor;
@@ -48,6 +54,9 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -66,6 +75,12 @@ class MountainServiceTest {
 
     @Mock
     private MountainLikeRepository mountainLikeRepository;
+
+    @Mock
+    private MountainThemeSettingRepository mountainThemeSettingRepository;
+
+    @Mock
+    private MountainThemeSpotRepository mountainThemeSpotRepository;
 
     @Mock
     private HikingMemberRepository hikingMemberRepository;
@@ -89,7 +104,7 @@ class MountainServiceTest {
                 .thenReturn(new PageImpl<>(List.of(mountain(1L, "관악산")), pageable, 1));
         when(mountainLikeRepository.findLikedMountainIds(1L, List.of(1L))).thenReturn(List.of(1L));
 
-        Page<MountainListResponse> result = mountainService.getMountains(1L, pageable);
+        Page<MountainListResponse> result = mountainService.getMountains(1L, null, pageable);
 
         assertThat(result.getContent()).hasSize(1);
         assertThat(result.getContent().getFirst().mountainId()).isEqualTo(1L);
@@ -104,7 +119,7 @@ class MountainServiceTest {
                 .thenReturn(new PageImpl<>(List.of(mountain(1L, "관악산")), pageable, 1));
         when(mountainLikeRepository.findLikedMountainIds(1L, List.of(1L))).thenReturn(List.of());
 
-        Page<MountainListResponse> result = mountainService.getMountains(1L, pageable);
+        Page<MountainListResponse> result = mountainService.getMountains(1L, null, pageable);
 
         assertThat(result.getContent().getFirst().likedByMe()).isFalse();
     }
@@ -116,7 +131,7 @@ class MountainServiceTest {
         when(mountainRepository.findByIsPublicTrue(pageable))
                 .thenReturn(new PageImpl<>(List.of(), pageable, 0));
 
-        Page<MountainListResponse> result = mountainService.getMountains(1L, pageable);
+        Page<MountainListResponse> result = mountainService.getMountains(1L, null, pageable);
 
         assertThat(result.getContent()).isEmpty();
         verifyNoInteractions(mountainLikeRepository);
@@ -129,7 +144,7 @@ class MountainServiceTest {
                 .thenReturn(new PageImpl<>(List.of(mountain(1L, "관악산")), pageable, 1));
         when(mountainLikeRepository.findLikedMountainIds(1L, List.of(1L))).thenReturn(List.of(1L));
 
-        Page<MountainListResponse> result = mountainService.searchMountains(1L, "  관악  ", pageable);
+        Page<MountainListResponse> result = mountainService.searchMountains(1L, "  관악  ", null, pageable);
 
         assertThat(result.getContent().getFirst().name()).isEqualTo("관악산");
         assertThat(result.getContent().getFirst().likedByMe()).isTrue();
@@ -141,7 +156,7 @@ class MountainServiceTest {
         when(userReader.findActiveUserById(1L))
                 .thenThrow(new GeneralException(ErrorStatus.USER_NOT_FOUND));
 
-        assertThatThrownBy(() -> mountainService.getMountains(1L, PageRequest.of(0, 10)))
+        assertThatThrownBy(() -> mountainService.getMountains(1L, null, PageRequest.of(0, 10)))
                 .isInstanceOf(GeneralException.class)
                 .extracting("errorStatus")
                 .isEqualTo(ErrorStatus.USER_NOT_FOUND);
@@ -153,7 +168,7 @@ class MountainServiceTest {
         when(userReader.findActiveUserById(1L))
                 .thenThrow(new GeneralException(ErrorStatus.USER_NOT_FOUND));
 
-        assertThatThrownBy(() -> mountainService.searchMountains(1L, "관악", PageRequest.of(0, 10)))
+        assertThatThrownBy(() -> mountainService.searchMountains(1L, "관악", null, PageRequest.of(0, 10)))
                 .isInstanceOf(GeneralException.class)
                 .extracting("errorStatus")
                 .isEqualTo(ErrorStatus.USER_NOT_FOUND);
@@ -174,10 +189,39 @@ class MountainServiceTest {
 
     @Test
     void searchMountainsThrowsWhenKeywordBlank() {
-        assertThatThrownBy(() -> mountainService.searchMountains(1L, "   ", PageRequest.of(0, 10)))
+        assertThatThrownBy(() -> mountainService.searchMountains(1L, "   ", null, PageRequest.of(0, 10)))
                 .isInstanceOf(GeneralException.class)
                 .extracting("errorStatus")
                 .isEqualTo(ErrorStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void getMountainsWithThemeReturnsThemeMountainsIgnoringSort() throws Exception {
+        PageRequest requested = PageRequest.of(0, 30, Sort.by("name"));
+        PageRequest unsorted = PageRequest.of(0, 30);
+        when(mountainRepository.findPublicByTheme(MountainTheme.SUNRISE, unsorted))
+                .thenReturn(new PageImpl<>(List.of(mountain(1L, "태백산")), unsorted, 1));
+        when(mountainLikeRepository.findLikedMountainIds(1L, List.of(1L))).thenReturn(List.of());
+
+        Page<MountainListResponse> result = mountainService.getMountains(1L, MountainTheme.SUNRISE, requested);
+
+        assertThat(result.getTotalElements()).isEqualTo(1);
+        assertThat(result.getContent().getFirst().name()).isEqualTo("태백산");
+        verify(mountainRepository, never()).findByIsPublicTrue(any());
+    }
+
+    @Test
+    void searchMountainsWithThemeFiltersByTheme() throws Exception {
+        PageRequest pageable = PageRequest.of(0, 10);
+        when(mountainRepository.searchByKeywordAndTheme("태백", MountainTheme.SNOW, pageable))
+                .thenReturn(new PageImpl<>(List.of(mountain(1L, "태백산")), pageable, 1));
+        when(mountainLikeRepository.findLikedMountainIds(1L, List.of(1L))).thenReturn(List.of());
+
+        Page<MountainListResponse> result =
+                mountainService.searchMountains(1L, " 태백 ", MountainTheme.SNOW, pageable);
+
+        assertThat(result.getContent()).hasSize(1);
+        verify(mountainRepository, never()).searchByKeyword(any(), any());
     }
 
     @Test
@@ -208,6 +252,48 @@ class MountainServiceTest {
 
         assertThat(response.hasHikingRecord()).isFalse();
         assertThat(response.mountains().getFirst().visited()).isFalse();
+    }
+
+    @Test
+    void getMountainsForMapReturnsNoThemesWhenAllThemesAreOff() {
+        MountainMapProjection projection = mapProjection(1L, 0L);
+        when(mountainRepository.findInBBoxWithUserHikingStats(
+                1L, 37.0, 126.0, 38.0, 127.0))
+                .thenReturn(List.of(projection));
+        when(mountainThemeSettingRepository.findByIsActiveTrue()).thenReturn(List.of());
+
+        MountainMapListResponse response = mountainService.getMountainsForMap(1L, 37.0, 126.0, 38.0, 127.0);
+
+        assertThat(response.activeThemes()).isEmpty();
+        assertThat(response.mountains().getFirst().themes()).isEmpty();
+        verifyNoInteractions(mountainThemeSpotRepository);
+    }
+
+    @Test
+    void getMountainsForMapReturnsActiveThemesInPriorityOrder() throws Exception {
+        MountainMapProjection sunriseAndSnow = mapProjection(1L, 0L);
+        MountainMapProjection plain = mapProjection(2L, 0L);
+        when(mountainRepository.findInBBoxWithUserHikingStats(
+                1L, 37.0, 126.0, 38.0, 127.0))
+                .thenReturn(List.of(sunriseAndSnow, plain));
+        when(mountainThemeSettingRepository.findByIsActiveTrue()).thenReturn(List.of(
+                MountainThemeSetting.create(MountainTheme.SNOW, true),
+                MountainThemeSetting.create(MountainTheme.SUNRISE, true)
+        ));
+        Mountain mountain = mountain(1L, "태백산");
+        when(mountainThemeSpotRepository.findByThemesAndMountainIds(
+                List.of(MountainTheme.SUNRISE, MountainTheme.SNOW), List.of(1L, 2L)))
+                .thenReturn(List.of(
+                        themeSpot(mountain, MountainTheme.SNOW),
+                        themeSpot(mountain, MountainTheme.SUNRISE)
+                ));
+
+        MountainMapListResponse response = mountainService.getMountainsForMap(1L, 37.0, 126.0, 38.0, 127.0);
+
+        assertThat(response.activeThemes()).containsExactly(MountainTheme.SUNRISE, MountainTheme.SNOW);
+        assertThat(response.mountains().get(0).themes())
+                .containsExactly(MountainTheme.SUNRISE, MountainTheme.SNOW);
+        assertThat(response.mountains().get(1).themes()).isEmpty();
     }
 
     @Test
@@ -428,6 +514,15 @@ class MountainServiceTest {
         ReflectionTestUtils.setField(mountain, "latitude", 37.5);
         ReflectionTestUtils.setField(mountain, "longitude", 127.0);
         return mountain;
+    }
+
+    private MountainThemeSpot themeSpot(Mountain mountain, MountainTheme theme) throws Exception {
+        Constructor<MountainThemeSpot> constructor = MountainThemeSpot.class.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        MountainThemeSpot spot = constructor.newInstance();
+        ReflectionTestUtils.setField(spot, "mountain", mountain);
+        ReflectionTestUtils.setField(spot, "theme", theme);
+        return spot;
     }
 
     private Course course(Mountain mountain) throws Exception {

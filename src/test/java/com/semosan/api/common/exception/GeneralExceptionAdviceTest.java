@@ -21,6 +21,7 @@ import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.context.request.ServletWebRequest;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.lang.reflect.Method;
 import java.util.Set;
@@ -160,5 +161,24 @@ class GeneralExceptionAdviceTest {
 
     @SuppressWarnings("unused")
     private void dummy(String request) {
+    }
+    @Test
+    void handleTypeMismatchReturnsBadRequestWithParameterName() {
+        MethodArgumentTypeMismatchException exception = new MethodArgumentTypeMismatchException(
+                "ABC", String.class, "theme", mock(MethodParameter.class), new IllegalArgumentException()
+        );
+
+        ResponseEntity<Object> response = advice.handleTypeMismatch(
+                exception,
+                new HttpHeaders(),
+                HttpStatus.BAD_REQUEST,
+                new ServletWebRequest(new MockHttpServletRequest())
+        );
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        ApiResponse<?> body = (ApiResponse<?>) response.getBody();
+        assertThat(body.getIsSuccess()).isFalse();
+        assertThat(body.getCode()).isEqualTo(ErrorStatus.BAD_REQUEST.getCode());
+        assertThat(body.getMessage()).isEqualTo("theme: 올바르지 않은 값입니다.");
     }
 }

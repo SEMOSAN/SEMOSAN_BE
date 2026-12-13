@@ -1,6 +1,7 @@
 package com.semosan.api.domain.mountain.repository;
 
 import com.semosan.api.domain.mountain.entity.Mountain;
+import com.semosan.api.domain.mountain.enums.MountainTheme;
 import com.semosan.api.domain.mountain.repository.projection.MountainMapProjection;
 import com.semosan.api.domain.mountain.repository.projection.NearbyMountainProjection;
 import org.springframework.data.domain.Page;
@@ -19,6 +20,31 @@ public interface MountainRepository extends JpaRepository<Mountain, Long> {
     Page<Mountain> searchByKeyword(@Param("keyword") String keyword, Pageable pageable);
 
     Page<Mountain> findByIsPublicTrue(Pageable pageable);
+
+    @Query(
+            value = """
+                    SELECT m FROM MountainThemeSpot s JOIN s.mountain m
+                    WHERE s.theme = :theme AND m.isPublic = true
+                    ORDER BY s.displayOrder ASC, m.id ASC
+                    """,
+            countQuery = """
+                    SELECT COUNT(s) FROM MountainThemeSpot s JOIN s.mountain m
+                    WHERE s.theme = :theme AND m.isPublic = true
+                    """
+    )
+    Page<Mountain> findPublicByTheme(@Param("theme") MountainTheme theme, Pageable pageable);
+
+    @Query("""
+            SELECT m FROM Mountain m
+            WHERE m.isPublic = true
+              AND (m.name LIKE CONCAT('%', :keyword, '%') OR m.address LIKE CONCAT('%', :keyword, '%'))
+              AND EXISTS (SELECT 1 FROM MountainThemeSpot s WHERE s.mountain = m AND s.theme = :theme)
+            """)
+    Page<Mountain> searchByKeywordAndTheme(
+            @Param("keyword") String keyword,
+            @Param("theme") MountainTheme theme,
+            Pageable pageable
+    );
 
     /**
      * 주어진 좌표(lat, lng)에서 가장 가까운 산 1개를 PostGIS 거리 연산자로 조회한다.
