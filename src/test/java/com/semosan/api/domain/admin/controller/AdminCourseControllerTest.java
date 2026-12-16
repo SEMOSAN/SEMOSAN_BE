@@ -3,6 +3,7 @@ package com.semosan.api.domain.admin.controller;
 import com.semosan.api.common.response.ApiResponse;
 import com.semosan.api.common.status.SuccessStatus;
 import com.semosan.api.domain.admin.dto.request.AdminCourseCreateRequest;
+import com.semosan.api.domain.admin.dto.response.AdminCourseDeletionImpactResponse;
 import com.semosan.api.domain.admin.service.AdminCourseService;
 import com.semosan.api.domain.mountain.enums.Difficulty;
 import org.junit.jupiter.api.Test;
@@ -47,9 +48,30 @@ class AdminCourseControllerTest {
 
     @Test
     void deleteReturnsSuccessResponse() {
-        ResponseEntity<ApiResponse<Void>> response = adminCourseController.delete(10L);
+        ResponseEntity<ApiResponse<Void>> response = adminCourseController.delete(10L, false);
 
         assertThat(response.getStatusCode()).isEqualTo(SuccessStatus.ADMIN_COURSE_DELETE_SUCCESS.getHttpStatus());
-        verify(adminCourseService).delete(10L);
+        verify(adminCourseService).delete(10L, false);
+    }
+
+    @Test
+    void forceDeletePassesForceFlagToService() {
+        adminCourseController.delete(10L, true);
+
+        verify(adminCourseService).delete(10L, true);
+    }
+
+    @Test
+    void getDeletionImpactReturnsServiceResult() {
+        AdminCourseDeletionImpactResponse impact = AdminCourseDeletionImpactResponse.of(
+                10L, "테스트 코스", 1, 0, 0, 0, 1, 0, 0, 0, 0);
+        when(adminCourseService.getDeletionImpact(10L)).thenReturn(impact);
+
+        ResponseEntity<ApiResponse<AdminCourseDeletionImpactResponse>> response =
+                adminCourseController.getDeletionImpact(10L);
+
+        assertThat(response.getStatusCode())
+                .isEqualTo(SuccessStatus.ADMIN_COURSE_DELETION_IMPACT_SUCCESS.getHttpStatus());
+        assertThat(response.getBody().getData()).isEqualTo(impact);
     }
 }

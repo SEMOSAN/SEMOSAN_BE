@@ -3,6 +3,8 @@ package com.semosan.api.domain.admin.service;
 import com.semosan.api.common.exception.GeneralException;
 import com.semosan.api.common.status.ErrorStatus;
 import com.semosan.api.domain.admin.dto.request.AdminCourseCreateRequest;
+import com.semosan.api.domain.admin.dto.response.AdminCourseDeletionImpactResponse;
+import com.semosan.api.domain.admin.repository.AdminCourseDeletionRepository;
 import com.semosan.api.domain.mountain.entity.Course;
 import com.semosan.api.domain.mountain.entity.Mountain;
 import com.semosan.api.domain.mountain.enums.Difficulty;
@@ -11,6 +13,7 @@ import com.semosan.api.domain.mountain.repository.MountainRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -25,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -41,6 +45,9 @@ class AdminCourseServiceTest {
 
     @Mock
     private MountainRepository mountainRepository;
+
+    @Mock
+    private AdminCourseDeletionRepository deletionRepository;
 
     @InjectMocks
     private AdminCourseService adminCourseService;
@@ -170,7 +177,7 @@ class AdminCourseServiceTest {
     void deleteThrowsWhenCourseDoesNotExist() {
         when(courseRepository.findById(10L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> adminCourseService.delete(10L))
+        assertThatThrownBy(() -> adminCourseService.delete(10L, false))
                 .isInstanceOf(GeneralException.class)
                 .extracting("errorStatus")
                 .isEqualTo(ErrorStatus.COURSE_NOT_FOUND);
@@ -183,7 +190,7 @@ class AdminCourseServiceTest {
         // courses 참조 FK 들이 ON DELETE 없이 선언돼 있어 참조가 있으면 DB 가 막는다.
         doThrow(new DataIntegrityViolationException("fk violation")).when(courseRepository).flush();
 
-        assertThatThrownBy(() -> adminCourseService.delete(10L))
+        assertThatThrownBy(() -> adminCourseService.delete(10L, false))
                 .isInstanceOf(GeneralException.class)
                 .extracting("errorStatus")
                 .isEqualTo(ErrorStatus.ADMIN_COURSE_IN_USE);
@@ -194,7 +201,7 @@ class AdminCourseServiceTest {
         Course course = mock(Course.class);
         when(courseRepository.findById(10L)).thenReturn(Optional.of(course));
 
-        adminCourseService.delete(10L);
+        adminCourseService.delete(10L, false);
 
         verify(courseRepository).delete(course);
     }
@@ -215,5 +222,103 @@ class AdminCourseServiceTest {
     /** 서비스는 산 엔티티를 Course 에 그대로 넘기기만 하고 필드를 읽지 않는다. */
     private static Mountain mountain(Long id) {
         return mock(Mountain.class);
+    }
+
+    @Test
+    void deleteRejectsCourseWithActiveTrackingEvenWhenForced() {
+        Course course = mock(Course.class);
+        when(courseRepository.findById(10L)).thenReturn(Optional.of(course));
+        when(deletionRepository.countActiveTrackingSessions(10L)).thenReturn(1L);
+
+        assertThatThrownBy(() -> adminCourseService.delete(10L, true))
+                .isInstanceOf(GeneralException.class)
+                .extracting("errorStatus")
+                .isEqualTo(ErrorStatus.ADMIN_COURSE_TRACKING_IN_PROGRESS);
+        verify(deletionRepository, never()).deleteHikingRecords(any());
+        verify(courseRepository, never()).delete(any());
+    }
+
+    @Test
+    void deleteWithoutForceDoesNotTouchLinkedData() {
+        Course course = mock(Course.class);
+        when(courseRepository.findById(10L)).thenReturn(Optional.of(course));
+
+        adminCourseService.delete(10L, false);
+
+        verify(deletionRepository, never()).deleteRecordPosts(any());
+        verify(deletionRepository, never()).deleteHikingRecords(any());
+        verify(deletionRepository, never()).deleteTrackingSessions(any());
+        verify(deletionRepository, never()).deleteReviewsAndLikes(any());
+        verify(courseRepository).delete(course);
+    }
+
+    @Test
+    void forceDeleteRemovesLinkedDataChildFirstThenCourse() {
+        Course course = mock(Course.class);
+        when(courseRepository.findById(10L)).thenReturn(Optional.of(course));
+        List<Long> sessionIds = List.of(100L);
+        List<Long> hikingRecordIds = List.of(200L, 201L);
+        List<Long> postIds = List.of(300L);
+        when(deletionRepository.findTrackingSessionIds(10L)).thenReturn(sessionIds);
+        when(deletionRepository.findHikingRecordIds(10L, sessionIds)).thenReturn(hikingRecordIds);
+        when(deletionRepository.findRecordPostIds(hikingRecordIds)).thenReturn(postIds);
+
+        adminCourseService.delete(10L, true);
+
+        // FK 방향(자식 → 부모)대로 지워야 한다. 순서가 바뀌면 FK 위반.
+        InOrder inOrder = inOrder(deletionRepository, courseRepository);
+        inOrder.verify(deletionRepository).deleteRecordPosts(postIds);
+        inOrder.verify(deletionRepository).deleteDifficultyFeedbacks(10L, hikingRecordIds);
+        inOrder.verify(deletionRepository).deleteHikingRecords(hikingRecordIds);
+        inOrder.verify(deletionRepository).deleteTrackingSessions(sessionIds);
+        inOrder.verify(deletionRepository).deleteReviewsAndLikes(10L);
+        inOrder.verify(courseRepository).delete(course);
+        inOrder.verify(courseRepository).flush();
+    }
+
+    @Test
+    void getDeletionImpactAggregatesLinkedDataCounts() {
+        Course course = mock(Course.class);
+        when(course.getId()).thenReturn(10L);
+        when(course.getName()).thenReturn("테스트 코스");
+        when(courseRepository.findById(10L)).thenReturn(Optional.of(course));
+        List<Long> sessionIds = List.of(100L, 101L);
+        List<Long> hikingRecordIds = List.of(200L);
+        List<Long> postIds = List.of(300L);
+        when(deletionRepository.findTrackingSessionIds(10L)).thenReturn(sessionIds);
+        when(deletionRepository.findHikingRecordIds(10L, sessionIds)).thenReturn(hikingRecordIds);
+        when(deletionRepository.findRecordPostIds(hikingRecordIds)).thenReturn(postIds);
+        when(deletionRepository.countReviews(10L)).thenReturn(3L);
+        when(deletionRepository.countDifficultyFeedbacks(10L, hikingRecordIds)).thenReturn(1L);
+        when(deletionRepository.countCourseLikes(10L)).thenReturn(5L);
+        when(deletionRepository.countActiveTrackingSessions(10L)).thenReturn(1L);
+        when(deletionRepository.countTrackingPhotos(sessionIds)).thenReturn(4L);
+        when(deletionRepository.countComments(postIds)).thenReturn(2L);
+
+        AdminCourseDeletionImpactResponse impact = adminCourseService.getDeletionImpact(10L);
+
+        assertThat(impact.courseName()).isEqualTo("테스트 코스");
+        assertThat(impact.hikingRecords()).isEqualTo(1L);
+        assertThat(impact.trackingSessions()).isEqualTo(2L);
+        assertThat(impact.recordPosts()).isEqualTo(1L);
+        assertThat(impact.recordPostComments()).isEqualTo(2L);
+        assertThat(impact.reviews()).isEqualTo(3L);
+        assertThat(impact.courseLikes()).isEqualTo(5L);
+        assertThat(impact.hasLinkedData()).isTrue();
+        assertThat(impact.deletable()).isFalse();
+    }
+
+    @Test
+    void getDeletionImpactReportsNoLinkedDataForUnusedCourse() {
+        Course course = mock(Course.class);
+        when(courseRepository.findById(10L)).thenReturn(Optional.of(course));
+        when(deletionRepository.findTrackingSessionIds(10L)).thenReturn(List.of());
+        when(deletionRepository.findHikingRecordIds(10L, List.of())).thenReturn(List.of());
+        when(deletionRepository.findRecordPostIds(List.of())).thenReturn(List.of());
+
+        AdminCourseDeletionImpactResponse impact = adminCourseService.getDeletionImpact(10L);
+
+        assertThat(impact.hasLinkedData()).isFalse();
+        assertThat(impact.deletable()).isTrue();
     }
 }

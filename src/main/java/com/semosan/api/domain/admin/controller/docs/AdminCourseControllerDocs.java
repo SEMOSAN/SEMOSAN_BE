@@ -2,6 +2,8 @@ package com.semosan.api.domain.admin.controller.docs;
 
 import com.semosan.api.common.response.ApiResponse;
 import com.semosan.api.domain.admin.dto.request.AdminCourseCreateRequest;
+import com.semosan.api.domain.admin.dto.response.AdminCourseDeletionImpactResponse;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -9,6 +11,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @Tag(name = "Admin Course", description = "관리자 코스 API")
 public interface AdminCourseControllerDocs {
@@ -37,9 +40,30 @@ public interface AdminCourseControllerDocs {
     ResponseEntity<ApiResponse<Long>> create(@Valid @RequestBody AdminCourseCreateRequest request);
 
     @Operation(
+            summary = "코스 삭제 영향도 조회",
+            description = "코스를 강제 삭제(`force=true`)하면 함께 지워지는 사용자 데이터 건수를 돌려줍니다. "
+                    + "어드민은 삭제 경고 알럿에 이 값을 그대로 보여줍니다.\n\n"
+                    + "- `hasLinkedData` 가 false 면 강제 삭제 없이도 지워집니다.\n"
+                    + "- `deletable` 이 false 면(진행 중·일시정지 트래킹 존재) 강제 삭제도 거부됩니다."
+    )
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "200", description = "조회 성공"
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "404", description = "코스를 찾을 수 없음"
+            )
+    })
+    ResponseEntity<ApiResponse<AdminCourseDeletionImpactResponse>> getDeletionImpact(@PathVariable Long courseId);
+
+    @Operation(
             summary = "코스 삭제",
-            description = "코스를 삭제합니다. 등산 기록·리뷰·좋아요·트래킹 세션 등이 연결된 코스는 "
-                    + "사용자 데이터를 함께 지우게 되므로 삭제하지 않고 409 로 거부합니다."
+            description = "코스를 삭제합니다.\n\n"
+                    + "- `force=false`(기본): 등산 기록·리뷰·좋아요·트래킹 세션 등이 연결돼 있으면 409(ADM_409_1)로 거부합니다.\n"
+                    + "- `force=true`: 연결된 등산 기록(+함께 간 멤버), 기록 게시글(+댓글·좋아요·이미지), "
+                    + "트래킹 세션(+GPS 좌표·사진), 리뷰, 난이도 피드백, 코스 좋아요를 한 트랜잭션에서 모두 지운 뒤 코스를 지웁니다. "
+                    + "되돌릴 수 없습니다. MinIO 이미지 파일은 지우지 않습니다.\n"
+                    + "- 진행 중·일시정지 트래킹 세션이 있으면 `force` 와 관계없이 409(ADM_409_2)로 거부합니다."
     )
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(
@@ -49,8 +73,11 @@ public interface AdminCourseControllerDocs {
                     responseCode = "404", description = "코스를 찾을 수 없음"
             ),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(
-                    responseCode = "409", description = "연결된 데이터가 있어 삭제 불가"
+                    responseCode = "409", description = "연결된 데이터가 있음(force=false) 또는 트래킹 진행 중"
             )
     })
-    ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long courseId);
+    ResponseEntity<ApiResponse<Void>> delete(
+            @PathVariable Long courseId,
+            @Parameter(description = "true 면 연결된 사용자 데이터까지 모두 삭제") @RequestParam(defaultValue = "false") boolean force
+    );
 }

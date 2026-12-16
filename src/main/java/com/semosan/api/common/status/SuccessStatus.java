@@ -174,7 +174,8 @@ public enum SuccessStatus implements BaseStatus {
     ADMIN_COURSE_DELETE_SUCCESS(HttpStatus.OK, "ADM_200_22", "코스 삭제에 성공했습니다."),
     ADMIN_COURSE_CREATE_SUCCESS(HttpStatus.CREATED, "ADM_201_5", "코스 생성에 성공했습니다."),
     ADMIN_MOUNTAIN_THEME_LIST_SUCCESS(HttpStatus.OK, "ADM_200_23", "산 테마 설정 조회에 성공했습니다."),
-    ADMIN_MOUNTAIN_THEME_UPDATE_SUCCESS(HttpStatus.OK, "ADM_200_24", "산 테마 노출 상태 변경에 성공했습니다.");
+    ADMIN_MOUNTAIN_THEME_UPDATE_SUCCESS(HttpStatus.OK, "ADM_200_24", "산 테마 노출 상태 변경에 성공했습니다."),
+    ADMIN_COURSE_DELETION_IMPACT_SUCCESS(HttpStatus.OK, "ADM_200_25", "코스 삭제 영향도 조회에 성공했습니다.");
 
     private final HttpStatus httpStatus;
     private final String code;
