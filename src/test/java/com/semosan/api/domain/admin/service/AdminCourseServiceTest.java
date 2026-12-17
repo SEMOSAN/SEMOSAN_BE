@@ -4,6 +4,7 @@ import com.semosan.api.common.exception.GeneralException;
 import com.semosan.api.common.status.ErrorStatus;
 import com.semosan.api.domain.admin.dto.request.AdminCourseCreateRequest;
 import com.semosan.api.domain.admin.dto.response.AdminCourseDeletionImpactResponse;
+import com.semosan.api.domain.admin.dto.response.AdminDeletedCourseResponse;
 import com.semosan.api.domain.admin.repository.AdminCourseDeletionRepository;
 import com.semosan.api.domain.mountain.entity.Course;
 import com.semosan.api.domain.mountain.entity.Mountain;
@@ -19,6 +20,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.IntStream;
@@ -177,33 +179,46 @@ class AdminCourseServiceTest {
     void deleteThrowsWhenCourseDoesNotExist() {
         when(courseRepository.findById(10L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> adminCourseService.delete(10L, false))
+        assertThatThrownBy(() -> adminCourseService.delete(10L))
                 .isInstanceOf(GeneralException.class)
                 .extracting("errorStatus")
                 .isEqualTo(ErrorStatus.COURSE_NOT_FOUND);
     }
 
     @Test
-    void deleteRejectsCourseThatOtherRowsStillReference() {
-        Course course = mock(Course.class);
+    void deleteHidesCourseWithoutTouchingLinkedData() {
+        Course course = course();
         when(courseRepository.findById(10L)).thenReturn(Optional.of(course));
-        // courses 참조 FK 들이 ON DELETE 없이 선언돼 있어 참조가 있으면 DB 가 막는다.
-        doThrow(new DataIntegrityViolationException("fk violation")).when(courseRepository).flush();
 
-        assertThatThrownBy(() -> adminCourseService.delete(10L, false))
-                .isInstanceOf(GeneralException.class)
-                .extracting("errorStatus")
-                .isEqualTo(ErrorStatus.ADMIN_COURSE_IN_USE);
+        adminCourseService.delete(10L);
+
+        assertThat(course.isDeleted()).isTrue();
+        verify(courseRepository, never()).delete(any());
+        verify(deletionRepository, never()).deleteHikingRecords(any());
+        verify(deletionRepository, never()).deleteReviewsAndLikes(any());
     }
 
     @Test
-    void deleteRemovesCourseWhenNothingReferencesIt() {
-        Course course = mock(Course.class);
+    void deleteKeepsOriginalHiddenTimeWhenAlreadyHidden() {
+        Course course = course();
+        LocalDateTime hiddenAt = LocalDateTime.of(2026, 1, 1, 9, 0);
+        course.hide(hiddenAt);
         when(courseRepository.findById(10L)).thenReturn(Optional.of(course));
 
-        adminCourseService.delete(10L, false);
+        adminCourseService.delete(10L);
 
-        verify(courseRepository).delete(course);
+        assertThat(course.getDeletedAt()).isEqualTo(hiddenAt);
+    }
+
+    @Test
+    void restoreMakesHiddenCourseVisibleAgain() {
+        Course course = course();
+        course.hide(LocalDateTime.now());
+        when(courseRepository.findById(10L)).thenReturn(Optional.of(course));
+
+        adminCourseService.restore(10L);
+
+        assertThat(course.isDeleted()).isFalse();
     }
 
     /** 경도를 고정하고 위도만 0.001도씩 올린 좌표 목록 — 구간 길이가 같아 기대값 계산이 쉽다. */
@@ -225,12 +240,36 @@ class AdminCourseServiceTest {
     }
 
     @Test
-    void deleteRejectsCourseWithActiveTrackingEvenWhenForced() {
+    void purgeRejectsCourseThatIsNotHidden() {
         Course course = mock(Course.class);
+        when(course.isDeleted()).thenReturn(false);
         when(courseRepository.findById(10L)).thenReturn(Optional.of(course));
+
+        assertThatThrownBy(() -> adminCourseService.purge(10L, "테스트 코스"))
+                .isInstanceOf(GeneralException.class)
+                .extracting("errorStatus")
+                .isEqualTo(ErrorStatus.ADMIN_COURSE_NOT_DELETED);
+        verify(courseRepository, never()).delete(any());
+    }
+
+    @Test
+    void purgeRejectsWhenTypedNameDoesNotMatch() {
+        Course course = hiddenCourseMock("테스트 코스");
+
+        assertThatThrownBy(() -> adminCourseService.purge(10L, "테스트코스"))
+                .isInstanceOf(GeneralException.class)
+                .extracting("errorStatus")
+                .isEqualTo(ErrorStatus.ADMIN_COURSE_PURGE_NAME_MISMATCH);
+        verify(deletionRepository, never()).deleteHikingRecords(any());
+        verify(courseRepository, never()).delete(course);
+    }
+
+    @Test
+    void purgeRejectsCourseWithActiveTracking() {
+        hiddenCourseMock("테스트 코스");
         when(deletionRepository.countActiveTrackingSessions(10L)).thenReturn(1L);
 
-        assertThatThrownBy(() -> adminCourseService.delete(10L, true))
+        assertThatThrownBy(() -> adminCourseService.purge(10L, "테스트 코스"))
                 .isInstanceOf(GeneralException.class)
                 .extracting("errorStatus")
                 .isEqualTo(ErrorStatus.ADMIN_COURSE_TRACKING_IN_PROGRESS);
@@ -239,23 +278,19 @@ class AdminCourseServiceTest {
     }
 
     @Test
-    void deleteWithoutForceDoesNotTouchLinkedData() {
-        Course course = mock(Course.class);
-        when(courseRepository.findById(10L)).thenReturn(Optional.of(course));
+    void purgeMapsLateForeignKeyViolationToCourseInUse() {
+        hiddenCourseMock("테스트 코스");
+        doThrow(new DataIntegrityViolationException("fk violation")).when(courseRepository).flush();
 
-        adminCourseService.delete(10L, false);
-
-        verify(deletionRepository, never()).deleteRecordPosts(any());
-        verify(deletionRepository, never()).deleteHikingRecords(any());
-        verify(deletionRepository, never()).deleteTrackingSessions(any());
-        verify(deletionRepository, never()).deleteReviewsAndLikes(any());
-        verify(courseRepository).delete(course);
+        assertThatThrownBy(() -> adminCourseService.purge(10L, "테스트 코스"))
+                .isInstanceOf(GeneralException.class)
+                .extracting("errorStatus")
+                .isEqualTo(ErrorStatus.ADMIN_COURSE_IN_USE);
     }
 
     @Test
-    void forceDeleteRemovesLinkedDataChildFirstThenCourse() {
-        Course course = mock(Course.class);
-        when(courseRepository.findById(10L)).thenReturn(Optional.of(course));
+    void purgeRemovesLinkedDataChildFirstThenCourse() {
+        Course course = hiddenCourseMock("테스트 코스");
         List<Long> sessionIds = List.of(100L);
         List<Long> hikingRecordIds = List.of(200L, 201L);
         List<Long> postIds = List.of(300L);
@@ -263,7 +298,8 @@ class AdminCourseServiceTest {
         when(deletionRepository.findHikingRecordIds(10L, sessionIds)).thenReturn(hikingRecordIds);
         when(deletionRepository.findRecordPostIds(hikingRecordIds)).thenReturn(postIds);
 
-        adminCourseService.delete(10L, true);
+        // 앞뒤 공백은 무시한다.
+        adminCourseService.purge(10L, " 테스트 코스 ");
 
         // FK 방향(자식 → 부모)대로 지워야 한다. 순서가 바뀌면 FK 위반.
         InOrder inOrder = inOrder(deletionRepository, courseRepository);
@@ -274,6 +310,29 @@ class AdminCourseServiceTest {
         inOrder.verify(deletionRepository).deleteReviewsAndLikes(10L);
         inOrder.verify(courseRepository).delete(course);
         inOrder.verify(courseRepository).flush();
+    }
+
+    @Test
+    void getDeletedCoursesAttachesImpactToEachHiddenCourse() {
+        Mountain mountain = mock(Mountain.class);
+        when(mountain.getId()).thenReturn(1L);
+        when(mountain.getName()).thenReturn("관악산");
+        Course course = mock(Course.class);
+        when(course.getId()).thenReturn(10L);
+        when(course.getName()).thenReturn("테스트 코스");
+        when(course.getMountain()).thenReturn(mountain);
+        when(courseRepository.findAllDeletedWithMountain()).thenReturn(List.of(course));
+        when(deletionRepository.findTrackingSessionIds(10L)).thenReturn(List.of());
+        when(deletionRepository.findHikingRecordIds(10L, List.of())).thenReturn(List.of(200L));
+        when(deletionRepository.findRecordPostIds(List.of(200L))).thenReturn(List.of());
+
+        List<AdminDeletedCourseResponse> result = adminCourseService.getDeletedCourses();
+
+        assertThat(result).singleElement().satisfies(r -> {
+            assertThat(r.mountainName()).isEqualTo("관악산");
+            assertThat(r.courseName()).isEqualTo("테스트 코스");
+            assertThat(r.impact().hikingRecords()).isEqualTo(1L);
+        });
     }
 
     @Test
@@ -311,6 +370,7 @@ class AdminCourseServiceTest {
     @Test
     void getDeletionImpactReportsNoLinkedDataForUnusedCourse() {
         Course course = mock(Course.class);
+        when(course.getId()).thenReturn(10L);
         when(courseRepository.findById(10L)).thenReturn(Optional.of(course));
         when(deletionRepository.findTrackingSessionIds(10L)).thenReturn(List.of());
         when(deletionRepository.findHikingRecordIds(10L, List.of())).thenReturn(List.of());
@@ -320,5 +380,17 @@ class AdminCourseServiceTest {
 
         assertThat(impact.hasLinkedData()).isFalse();
         assertThat(impact.deletable()).isTrue();
+    }
+
+    private static Course course() {
+        return Course.create(mock(Mountain.class), "테스트 코스", Difficulty.EASY, 1000.0, 60, null, null, null);
+    }
+
+    private Course hiddenCourseMock(String name) {
+        Course course = mock(Course.class);
+        when(course.isDeleted()).thenReturn(true);
+        when(course.getName()).thenReturn(name);
+        when(courseRepository.findById(10L)).thenReturn(Optional.of(course));
+        return course;
     }
 }

@@ -4,7 +4,9 @@ import com.semosan.api.common.response.ApiResponse;
 import com.semosan.api.common.status.SuccessStatus;
 import com.semosan.api.domain.admin.controller.docs.AdminCourseControllerDocs;
 import com.semosan.api.domain.admin.dto.request.AdminCourseCreateRequest;
+import com.semosan.api.domain.admin.dto.request.AdminCoursePurgeRequest;
 import com.semosan.api.domain.admin.dto.response.AdminCourseDeletionImpactResponse;
+import com.semosan.api.domain.admin.dto.response.AdminDeletedCourseResponse;
 import com.semosan.api.domain.admin.service.AdminCourseService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -15,8 +17,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/admin/courses")
@@ -43,13 +46,34 @@ public class AdminCourseController implements AdminCourseControllerDocs {
                 adminCourseService.getDeletionImpact(courseId));
     }
 
+    @GetMapping("/deleted")
+    @Override
+    public ResponseEntity<ApiResponse<List<AdminDeletedCourseResponse>>> getDeletedCourses() {
+        return ApiResponse.success(SuccessStatus.ADMIN_DELETED_COURSE_LIST_SUCCESS,
+                adminCourseService.getDeletedCourses());
+    }
+
     @DeleteMapping("/{courseId}")
     @Override
-    public ResponseEntity<ApiResponse<Void>> delete(
-            @PathVariable Long courseId,
-            @RequestParam(defaultValue = "false") boolean force
-    ) {
-        adminCourseService.delete(courseId, force);
+    public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long courseId) {
+        adminCourseService.delete(courseId);
         return ApiResponse.success(SuccessStatus.ADMIN_COURSE_DELETE_SUCCESS);
+    }
+
+    @PostMapping("/{courseId}/restore")
+    @Override
+    public ResponseEntity<ApiResponse<Void>> restore(@PathVariable Long courseId) {
+        adminCourseService.restore(courseId);
+        return ApiResponse.success(SuccessStatus.ADMIN_COURSE_RESTORE_SUCCESS);
+    }
+
+    @PostMapping("/{courseId}/purge")
+    @Override
+    public ResponseEntity<ApiResponse<Void>> purge(
+            @PathVariable Long courseId,
+            @Valid @RequestBody AdminCoursePurgeRequest request
+    ) {
+        adminCourseService.purge(courseId, request.confirmName());
+        return ApiResponse.success(SuccessStatus.ADMIN_COURSE_PURGE_SUCCESS);
     }
 }

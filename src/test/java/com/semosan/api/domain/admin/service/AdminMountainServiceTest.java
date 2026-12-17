@@ -82,7 +82,7 @@ class AdminMountainServiceTest {
         PageRequest pageable = PageRequest.of(0, 10);
         when(mountainRepository.searchByKeywordAndVisibility("관악", true, pageable))
                 .thenReturn(new PageImpl<>(List.of(mountain), pageable, 1));
-        when(courseRepository.countByMountainIds(List.of(1L)))
+        when(courseRepository.countVisibleByMountainIds(List.of(1L)))
                 .thenReturn(Collections.singletonList(new Object[]{1L, 4L}));
 
         Page<AdminMountainListResponse> result = adminMountainService.getMountains("  관악  ", "PUBLIC", pageable);
@@ -110,7 +110,7 @@ class AdminMountainServiceTest {
         PageRequest pageable = PageRequest.of(0, 10);
         when(mountainRepository.findByIsPublicTrue(pageable))
                 .thenReturn(new PageImpl<>(List.of(mountain), pageable, 1));
-        when(courseRepository.countByMountainIds(List.of(1L)))
+        when(courseRepository.countVisibleByMountainIds(List.of(1L)))
                 .thenReturn(Collections.singletonList(new Object[]{1L, 2L}));
 
         Page<AdminMountainListResponse> result = adminMountainService.getMountains(null, "PUBLIC", pageable);
@@ -124,7 +124,7 @@ class AdminMountainServiceTest {
         PageRequest pageable = PageRequest.of(0, 10);
         when(mountainRepository.searchByKeywordAndVisibility("관악", false, pageable))
                 .thenReturn(new PageImpl<>(List.of(mountain), pageable, 1));
-        when(courseRepository.countByMountainIds(List.of(1L)))
+        when(courseRepository.countVisibleByMountainIds(List.of(1L)))
                 .thenReturn(Collections.singletonList(new Object[]{1L, 1L}));
 
         Page<AdminMountainListResponse> result = adminMountainService.getMountains(" 관악 ", "PRIVATE", pageable);
@@ -137,7 +137,7 @@ class AdminMountainServiceTest {
         Mountain mountain = mountain(1L);
         PageRequest pageable = PageRequest.of(0, 10);
         when(mountainRepository.findAll(pageable)).thenReturn(new PageImpl<>(List.of(mountain), pageable, 1));
-        when(courseRepository.countByMountainIds(List.of(1L))).thenReturn(List.of());
+        when(courseRepository.countVisibleByMountainIds(List.of(1L))).thenReturn(List.of());
 
         Page<AdminMountainListResponse> result = adminMountainService.getMountains(" ", null, pageable);
 
@@ -150,7 +150,7 @@ class AdminMountainServiceTest {
         PageRequest pageable = PageRequest.of(0, 10);
         when(mountainRepository.searchByKeywordAll("북한", pageable))
                 .thenReturn(new PageImpl<>(List.of(mountain), pageable, 1));
-        when(courseRepository.countByMountainIds(List.of(2L)))
+        when(courseRepository.countVisibleByMountainIds(List.of(2L)))
                 .thenReturn(Collections.singletonList(new Object[]{2L, 0L}));
 
         Page<AdminMountainListResponse> result = adminMountainService.getMountains("북한", "ALL", pageable);
@@ -182,7 +182,7 @@ class AdminMountainServiceTest {
                 List.of(new Course.CourseWaypoint(37.5, 127.0, 632.2, "연주대", "PEAK")));
         course.updateSummit(37.5, 127.0, 632.2);
         when(mountainRepository.findById(1L)).thenReturn(Optional.of(mountain));
-        when(courseRepository.findByMountainId(1L)).thenReturn(List.of(course));
+        when(courseRepository.findVisibleByMountainId(1L)).thenReturn(List.of(course));
 
         List<AdminCourseWaypointsResponse> result = adminMountainService.getWaypoints(1L);
 
@@ -202,7 +202,7 @@ class AdminMountainServiceTest {
         Mountain mountain = mountain(1L);
         Course course = course(5L, "정상 코스", null);
         when(mountainRepository.findById(1L)).thenReturn(Optional.of(mountain));
-        when(courseRepository.findByMountainId(1L)).thenReturn(List.of(course));
+        when(courseRepository.findVisibleByMountainId(1L)).thenReturn(List.of(course));
 
         List<AdminCourseWaypointsResponse> result = adminMountainService.getWaypoints(1L);
 
@@ -248,7 +248,7 @@ class AdminMountainServiceTest {
     void getMountainDetailReturnsEmptyDetailSectionsWhenRelatedDataIsMissing() {
         Mountain mountain = mountain(1L);
         when(mountainRepository.findById(1L)).thenReturn(Optional.of(mountain));
-        when(courseRepository.findByMountainId(1L)).thenReturn(List.of());
+        when(courseRepository.findVisibleByMountainId(1L)).thenReturn(List.of());
         when(transportationRepository.findByMountainId(1L)).thenReturn(List.of());
         when(amenityRepository.findByMountainId(1L)).thenReturn(List.of());
         when(restaurantSectionRepository.findByMountainIdWithRestaurants(1L)).thenReturn(List.of());
@@ -302,7 +302,7 @@ class AdminMountainServiceTest {
         ReflectionTestUtils.setField(review, "imageUrl", "review-image");
 
         when(mountainRepository.findById(1L)).thenReturn(Optional.of(mountain));
-        when(courseRepository.findByMountainId(1L)).thenReturn(List.of(course));
+        when(courseRepository.findVisibleByMountainId(1L)).thenReturn(List.of(course));
         when(transportationRepository.findByMountainId(1L)).thenReturn(List.of(bus, parking, train));
         when(amenityRepository.findByMountainId(1L)).thenReturn(List.of());
         when(restaurantSectionRepository.findByMountainIdWithRestaurants(1L)).thenReturn(List.of(section));

@@ -236,7 +236,9 @@ public class TrackingSessionService {
         if (request.courseId() == null) {
             throw new GeneralException(ErrorStatus.TRACKING_COURSE_ID_REQUIRED);
         }
+        // 숨긴 코스로는 새 트래킹을 시작할 수 없다. 이미 진행 중인 세션은 그대로 끝낼 수 있다.
         Course course = courseRepository.findById(request.courseId())
+                .filter(c -> !c.isDeleted())
                 .orElseThrow(() -> new GeneralException(ErrorStatus.COURSE_NOT_FOUND));
         if (course.getMountain() == null || !course.getMountain().getId().equals(mountain.getId())) {
             throw new GeneralException(ErrorStatus.TRACKING_COURSE_MOUNTAIN_MISMATCH);

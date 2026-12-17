@@ -38,7 +38,7 @@ public class TrackingService {
                 .orElseThrow(() -> new GeneralException(ErrorStatus.MOUNTAIN_NOT_FOUND));
         return NearbyMountainResponse.of(
                 mountain,
-                courseRepository.findByMountainIdOrderByIdAsc(mountain.getId()),
+                courseRepository.findVisibleByMountainIdOrderByIdAsc(mountain.getId()),
                 mountainRepository.findNearbyByLatLng(lat, lng, NEARBY_MOUNTAIN_RADIUS_METERS)
         );
     }

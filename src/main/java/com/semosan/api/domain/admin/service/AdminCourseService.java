@@ -5,6 +5,7 @@ import com.semosan.api.common.status.ErrorStatus;
 import com.semosan.api.common.util.GeoDistance;
 import com.semosan.api.domain.admin.dto.request.AdminCourseCreateRequest;
 import com.semosan.api.domain.admin.dto.response.AdminCourseDeletionImpactResponse;
+import com.semosan.api.domain.admin.dto.response.AdminDeletedCourseResponse;
 import com.semosan.api.domain.admin.repository.AdminCourseDeletionRepository;
 import com.semosan.api.domain.mountain.entity.Course;
 import com.semosan.api.domain.mountain.entity.Mountain;
@@ -20,10 +21,11 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 관리자가 지도에서 찍은 좌표로 코스를 만들고 지운다.
+ * 관리자가 지도에서 찍은 좌표로 코스를 만들고, 숨기고(soft delete), 복구하고, 영구 삭제한다.
  *
  * 코스/산은 원래 시드 마이그레이션으로만 들어가는 데이터였다. 테스트 코스를 넣으려고
  * 운영 DB 에 직접 SQL 을 쓰면 이력이 남지 않아 나중에 복구가 안 되므로(V6 사례),
@@ -79,18 +81,91 @@ public class AdminCourseService {
     }
 
     /**
-     * 코스를 강제 삭제하면 함께 지워지는 데이터 건수. 어드민이 삭제 경고 알럿에 그대로 보여준다.
+     * 코스를 영구 삭제하면 함께 지워지는 데이터 건수. 어드민이 삭제·영구 삭제 팝업에 그대로 보여준다.
      */
     public AdminCourseDeletionImpactResponse getDeletionImpact(Long courseId) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new GeneralException(ErrorStatus.COURSE_NOT_FOUND));
+        return calculateImpact(findCourse(courseId));
+    }
 
+    /** 숨긴 코스 목록. 최근에 숨긴 순. */
+    public List<AdminDeletedCourseResponse> getDeletedCourses() {
+        return courseRepository.findAllDeletedWithMountain().stream()
+                .map(course -> AdminDeletedCourseResponse.of(course, calculateImpact(course)))
+                .toList();
+    }
+
+    /**
+     * 코스를 숨긴다(soft delete). 연결된 사용자 데이터는 건드리지 않는다.
+     *
+     * 숨긴 코스는 산 상세 코스 목록·추천·트래킹 코스 선택·새 트래킹·좋아요에서 빠지고,
+     * 기존 등산 기록·리뷰·기록 게시글에서는 코스명과 경로가 그대로 보인다.
+     * 진행 중인 트래킹은 막지 않는다. 그 세션은 그대로 끝낼 수 있다.
+     * 이미 숨긴 코스면 아무것도 하지 않는다.
+     */
+    @Transactional
+    public void delete(Long courseId) {
+        Course course = findCourse(courseId);
+        if (!course.isDeleted()) {
+            course.hide(LocalDateTime.now());
+        }
+    }
+
+    /** 숨긴 코스를 다시 노출한다. 숨기지 않은 코스면 아무것도 하지 않는다. */
+    @Transactional
+    public void restore(Long courseId) {
+        findCourse(courseId).restore();
+    }
+
+    /**
+     * 숨긴 코스를 연결된 사용자 데이터와 함께 영구 삭제한다. 되돌릴 수 없다.
+     *
+     * courses 를 참조하는 FK 5개(reviews, hiking_records, tracking_sessions,
+     * course_difficulty_feedbacks, course_likes)가 모두 ON DELETE 절 없이 선언돼 있어,
+     * 연결된 등산 기록·기록 게시글·트래킹·리뷰·피드백·좋아요를 한 트랜잭션에서 먼저 지운 뒤
+     * 코스를 지운다. 중간에 실패하면 전부 롤백된다.
+     *
+     * 실수를 막기 위해 숨긴 코스만, 관리자가 코스명을 똑같이 입력했을 때만 지운다.
+     * 진행 중·일시정지 트래킹 세션이 있으면 거부한다. 지우면 그 사용자의 트래킹이 깨지고,
+     * Redis 에 쌓여 있던 GPS 점이 나중에 flush 될 때 FK 위반이 난다.
+     *
+     * MinIO 이미지(트래킹 사진·게시글 이미지·리뷰 이미지)는 지우지 않는다. DB row 만 지운다.
+     */
+    @Transactional
+    public void purge(Long courseId, String confirmName) {
+        Course course = findCourse(courseId);
+        if (!course.isDeleted()) {
+            throw new GeneralException(ErrorStatus.ADMIN_COURSE_NOT_DELETED);
+        }
+        if (!course.getName().equals(confirmName.strip())) {
+            throw new GeneralException(ErrorStatus.ADMIN_COURSE_PURGE_NAME_MISMATCH);
+        }
+        if (deletionRepository.countActiveTrackingSessions(courseId) > 0) {
+            throw new GeneralException(ErrorStatus.ADMIN_COURSE_TRACKING_IN_PROGRESS);
+        }
+
+        try {
+            deleteLinkedUserData(courseId);
+            courseRepository.delete(course);
+            courseRepository.flush();
+        } catch (DataIntegrityViolationException e) {
+            // 조회 이후 새 세션·기록이 연결된 경우
+            throw new GeneralException(ErrorStatus.ADMIN_COURSE_IN_USE);
+        }
+    }
+
+    private Course findCourse(Long courseId) {
+        return courseRepository.findById(courseId)
+                .orElseThrow(() -> new GeneralException(ErrorStatus.COURSE_NOT_FOUND));
+    }
+
+    private AdminCourseDeletionImpactResponse calculateImpact(Course course) {
+        Long courseId = course.getId();
         List<Long> sessionIds = deletionRepository.findTrackingSessionIds(courseId);
         List<Long> hikingRecordIds = deletionRepository.findHikingRecordIds(courseId, sessionIds);
         List<Long> recordPostIds = deletionRepository.findRecordPostIds(hikingRecordIds);
 
         return AdminCourseDeletionImpactResponse.of(
-                course.getId(),
+                courseId,
                 course.getName(),
                 hikingRecordIds.size(),
                 deletionRepository.countReviews(courseId),
@@ -102,41 +177,6 @@ public class AdminCourseService {
                 recordPostIds.size(),
                 deletionRepository.countComments(recordPostIds)
         );
-    }
-
-    /**
-     * courses 를 참조하는 FK 5개(reviews, hiking_records, tracking_sessions,
-     * course_difficulty_feedbacks, course_likes)가 모두 ON DELETE 절 없이 선언돼 있어
-     * 참조가 있으면 DB 가 삭제를 막는다.
-     *
-     * - force=false: 참조가 있으면 409 로 거부한다 (실수로 사용자 데이터를 지우지 않도록 기본값).
-     * - force=true : 연결된 사용자 데이터(등산 기록·기록 게시글·트래킹·리뷰·피드백·좋아요)를
-     *   한 트랜잭션에서 모두 지운 뒤 코스를 지운다. 중간에 실패하면 전부 롤백된다.
-     *
-     * 진행 중·일시정지 트래킹 세션이 있으면 force 여부와 관계없이 거부한다. 지우면 그 사용자의
-     * 트래킹이 깨지고, Redis 에 쌓여 있던 GPS 점이 나중에 flush 될 때 FK 위반이 난다.
-     *
-     * MinIO 이미지(트래킹 사진·게시글 이미지·리뷰 이미지)는 지우지 않는다. DB row 만 지운다.
-     */
-    @Transactional
-    public void delete(Long courseId, boolean force) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new GeneralException(ErrorStatus.COURSE_NOT_FOUND));
-
-        if (deletionRepository.countActiveTrackingSessions(courseId) > 0) {
-            throw new GeneralException(ErrorStatus.ADMIN_COURSE_TRACKING_IN_PROGRESS);
-        }
-
-        try {
-            if (force) {
-                deleteLinkedUserData(courseId);
-            }
-            courseRepository.delete(course);
-            courseRepository.flush();
-        } catch (DataIntegrityViolationException e) {
-            // force=false 에서 참조가 있거나, 조회 이후 새 세션·기록이 생긴 경우
-            throw new GeneralException(ErrorStatus.ADMIN_COURSE_IN_USE);
-        }
     }
 
     /** FK 방향의 자식 → 부모 순서로 지운다. 순서를 바꾸면 FK 위반이 난다. */
@@ -151,7 +191,7 @@ public class AdminCourseService {
         deletionRepository.deleteTrackingSessions(sessionIds);
         deletionRepository.deleteReviewsAndLikes(courseId);
 
-        log.info("[AdminCourse] 코스 강제 삭제 courseId={} hikingRecords={} trackingSessions={} recordPosts={}",
+        log.info("[AdminCourse] 코스 영구 삭제 courseId={} hikingRecords={} trackingSessions={} recordPosts={}",
                 courseId, hikingRecordIds.size(), sessionIds.size(), recordPostIds.size());
     }
 

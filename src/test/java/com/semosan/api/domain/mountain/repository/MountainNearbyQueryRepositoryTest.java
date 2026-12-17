@@ -62,7 +62,7 @@ class MountainNearbyQueryRepositoryTest {
         insertMountain("좌표 없음", null, null, true);
 
         assertThat(findNearby()).extracting(NearbyMountainProjection::getMountainId).containsExactly(visible);
-        assertThat(courseRepository.findByMountainIdOrderByIdAsc(visible)).isEmpty();
+        assertThat(courseRepository.findVisibleByMountainIdOrderByIdAsc(visible)).isEmpty();
         assertThat(mountainRepository.findNearestByLatLng(LAT, LNG).orElseThrow().getId()).isEqualTo(visible);
     }
 
@@ -93,7 +93,7 @@ class MountainNearbyQueryRepositoryTest {
         insertCourse(secondId, mountainId, "두 번째 코스");
         insertCourse(firstId, mountainId, "첫 번째 코스");
 
-        assertThat(courseRepository.findByMountainIdOrderByIdAsc(mountainId))
+        assertThat(courseRepository.findVisibleByMountainIdOrderByIdAsc(mountainId))
                 .extracting(Course::getId).containsExactly(firstId, secondId);
     }
 

@@ -8,6 +8,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.locationtech.jts.geom.LineString;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Table(name = "courses")
@@ -81,6 +82,17 @@ public class Course extends BaseEntity {
     private Double summitEle;
 
     /**
+     * 관리자가 숨긴 시각. null 이면 노출 중.
+     *
+     * 숨긴 코스는 산 상세 코스 목록·추천·트래킹 코스 선택·새 트래킹·좋아요에서만 빠진다.
+     * 기존 등산 기록·리뷰·게시글은 이 row 를 그대로 참조해 코스명을 계속 보여주고,
+     * 코스 상세도 계속 조회된다(기록 상세·진행 중 트래킹 화면이 코스 경로를 그린다).
+     * 그래서 전역 필터(@SQLRestriction)를 쓰지 않고 노출 쿼리마다 조건을 직접 건다.
+     */
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
+
+    /**
      * 관리자가 지도에서 좌표를 찍어 만든 코스.
      *
      * 시드 코스와 달리 고도 정보가 없다 — 지도 클릭으로는 위경도만 얻기 때문이다.
@@ -114,6 +126,18 @@ public class Course extends BaseEntity {
         this.summitLat = summitLat;
         this.summitLng = summitLng;
         this.summitEle = summitEle;
+    }
+
+    public boolean isDeleted() {
+        return deletedAt != null;
+    }
+
+    public void hide(LocalDateTime now) {
+        this.deletedAt = now;
+    }
+
+    public void restore() {
+        this.deletedAt = null;
     }
 
     public record CourseWaypoint(
