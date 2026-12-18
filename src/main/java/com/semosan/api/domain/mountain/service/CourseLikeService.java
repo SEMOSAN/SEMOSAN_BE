@@ -27,7 +27,7 @@ public class CourseLikeService {
 
     private boolean toggle(Long userId, Long courseId) {
         userReader.findActiveUserById(userId);
-        findCourseById(courseId);
+        Course course = findCourseById(courseId);
 
         return courseLikeRepository.findByUser_IdAndCourse_Id(userId, courseId)
                 .map(existing -> {
@@ -36,6 +36,10 @@ public class CourseLikeService {
                 })
                 // ON CONFLICT DO NOTHING이라 동시 요청이 겹쳐도 예외 없이 0 row로 끝난다.
                 .orElseGet(() -> {
+                    // 숨긴 코스는 좋아요 취소만 허용하고 새 좋아요는 막는다.
+                    if (course.isDeleted()) {
+                        throw new GeneralException(ErrorStatus.COURSE_NOT_FOUND);
+                    }
                     courseLikeRepository.insertIgnoreConflict(userId, courseId);
                     return true;
                 });

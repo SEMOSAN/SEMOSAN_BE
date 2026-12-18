@@ -62,6 +62,7 @@ public class MountainDetailQueryRepository {
                         ) ORDER BY c.id)
                         FROM courses c
                         WHERE c.mountain_id = m.id
+                          AND c.deleted_at IS NULL
                     ), '[]'::jsonb)::text AS courses_json,
                     COALESCE((
                         SELECT jsonb_agg(jsonb_build_object(

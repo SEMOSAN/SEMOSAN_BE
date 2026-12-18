@@ -212,6 +212,23 @@ class TrackingSessionServiceTest {
     }
 
     @Test
+    void createThrowsWhenCourseIsHidden() {
+        Mountain mountain = mountain(10L);
+        Course course = course(20L, mountain);
+        course.hide(LocalDateTime.now());
+        when(trackingSessionRepository.existsByUser_IdAndStatusIn(1L, TrackingSessionStatus.ACTIVE_STATES))
+                .thenReturn(false);
+        when(userReader.findActiveUserById(1L)).thenReturn(user(1L));
+        when(mountainRepository.findById(10L)).thenReturn(Optional.of(mountain));
+        when(courseRepository.findById(20L)).thenReturn(Optional.of(course));
+
+        assertThatThrownBy(() -> trackingSessionService.create(1L, new CreateTrackingSessionRequest(10L, 20L, false)))
+                .isInstanceOf(GeneralException.class)
+                .extracting("errorStatus")
+                .isEqualTo(ErrorStatus.COURSE_NOT_FOUND);
+    }
+
+    @Test
     void createThrowsWhenCourseHasNoMountain() {
         Mountain mountain = mountain(10L);
         Course course = course(20L, null);

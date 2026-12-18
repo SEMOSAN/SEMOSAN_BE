@@ -169,7 +169,10 @@ public enum ErrorStatus implements BaseStatus {
     RESTAURANT_NOT_FOUND(HttpStatus.NOT_FOUND, "ADM_404_2", "맛집을 찾을 수 없습니다."),
     TRANSPORTATION_NOT_FOUND(HttpStatus.NOT_FOUND, "ADM_404_3", "교통정보를 찾을 수 없습니다."),
     ADMIN_COURSE_SUMMIT_INDEX_INVALID(HttpStatus.BAD_REQUEST, "ADM_400_1", "정상 지점 인덱스가 좌표 범위를 벗어났습니다."),
-    ADMIN_COURSE_IN_USE(HttpStatus.CONFLICT, "ADM_409_1", "등산 기록·리뷰 등이 연결된 코스는 삭제할 수 없습니다.");
+    ADMIN_COURSE_IN_USE(HttpStatus.CONFLICT, "ADM_409_1", "등산 기록·리뷰 등이 연결된 코스는 삭제할 수 없습니다."),
+    ADMIN_COURSE_TRACKING_IN_PROGRESS(HttpStatus.CONFLICT, "ADM_409_2", "트래킹이 진행 중인 코스는 삭제할 수 없습니다."),
+    ADMIN_COURSE_NOT_DELETED(HttpStatus.CONFLICT, "ADM_409_3", "삭제된 코스만 영구 삭제할 수 있습니다."),
+    ADMIN_COURSE_PURGE_NAME_MISMATCH(HttpStatus.BAD_REQUEST, "ADM_400_2", "입력한 코스명이 일치하지 않습니다.");
 
     private final HttpStatus httpStatus;
     private final String code;

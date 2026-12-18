@@ -82,7 +82,7 @@ public class AdminMountainService {
         List<Long> mountainIds = mountains.stream()
                 .map(Mountain::getId)
                 .toList();
-        return courseRepository.countByMountainIds(mountainIds).stream()
+        return courseRepository.countVisibleByMountainIds(mountainIds).stream()
                 .collect(Collectors.toMap(
                         row -> (Long) row[0],
                         row -> (Long) row[1]
@@ -94,7 +94,7 @@ public class AdminMountainService {
         Mountain mountain = findMountainById(mountainId);
         return new MountainDetailResponse(
                 MountainInfo.from(mountain),
-                courseRepository.findByMountainId(mountainId).stream().map(CourseInfo::from).toList(),
+                courseRepository.findVisibleByMountainId(mountainId).stream().map(CourseInfo::from).toList(),
                 TransportationGroup.from(transportationRepository.findByMountainId(mountainId)),
                 MountainDetailResponse.groupAmenities(amenityRepository.findByMountainId(mountainId)),
                 restaurantSectionRepository.findByMountainIdWithRestaurants(mountainId).stream().map(RestaurantSectionInfo::from).toList(),
@@ -113,7 +113,7 @@ public class AdminMountainService {
     @Transactional(readOnly = true)
     public List<AdminCourseWaypointsResponse> getWaypoints(Long mountainId) {
         findMountainById(mountainId);
-        return courseRepository.findByMountainId(mountainId).stream()
+        return courseRepository.findVisibleByMountainId(mountainId).stream()
                 .map(AdminCourseWaypointsResponse::from)
                 .toList();
     }
