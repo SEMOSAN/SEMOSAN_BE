@@ -13,4 +13,6 @@ public interface MountainMapProjection {
     Long getVisitCount();
 
     String getImageUrl();
+
+    Integer getDisplayPriority();
 }
