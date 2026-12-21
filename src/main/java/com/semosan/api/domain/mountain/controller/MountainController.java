@@ -76,6 +76,7 @@ public class MountainController implements MountainControllerDocs {
 
     /**
      * 사용자의 온보딩 정보를 기준으로 레벨 맞춤 산 3개를 추천한다.
+     * 온보딩을 완료하지 않았으면 lat, lng 근처의 우선순위 높은 산 3개를 추천한다.
      * lat, lng 는 필수임. 누락 시 400 BAD_REQUEST.
      */
     @GetMapping("/recommendations")

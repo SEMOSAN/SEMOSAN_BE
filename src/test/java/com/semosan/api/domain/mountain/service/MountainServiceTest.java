@@ -450,15 +450,15 @@ class MountainServiceTest {
     }
 
     @Test
-    void getRecommendedMountainsReturnsDefaultMountainsWhenOnboardingIsIncomplete() throws Exception {
+    void getRecommendedMountainsReturnsNearbyMountainsWhenOnboardingIsIncomplete() throws Exception {
         User user = User.createTestUser("recommendation-incomplete-user", DeviceType.IOS);
         Mountain first = mountain(1L, "북한산");
         Mountain second = mountain(5L, "아차산");
         Mountain third = mountain(8L, "관악산");
 
         when(userReader.findOnboardingByUserId(1L)).thenReturn(Optional.of(onboarding(user)));
-        when(mountainRepository.findAllById(List.of(1L, 5L, 8L)))
-                .thenReturn(List.of(third, first, second));
+        when(mountainRepository.findTopPriorityAmongNearest(37.0, 127.0, 10, 3))
+                .thenReturn(List.of(first, second, third));
 
         List<MountainRecommendationResponse> result = mountainService.getRecommendedMountains(
                 1L,
@@ -476,7 +476,7 @@ class MountainServiceTest {
     }
 
     @Test
-    void getRecommendedMountainsReturnsDefaultMountainsWhenOnboardingRowIsMissing() throws Exception {
+    void getRecommendedMountainsReturnsNearbyMountainsWhenOnboardingRowIsMissing() throws Exception {
         User user = User.createTestUser("recommendation-no-onboarding-user", DeviceType.IOS);
         Mountain first = mountain(1L, "북한산");
         Mountain second = mountain(5L, "아차산");
@@ -484,8 +484,8 @@ class MountainServiceTest {
 
         when(userReader.findOnboardingByUserId(1L)).thenReturn(Optional.empty());
         when(userReader.findActiveUserById(1L)).thenReturn(user);
-        when(mountainRepository.findAllById(List.of(1L, 5L, 8L)))
-                .thenReturn(List.of(third, first, second));
+        when(mountainRepository.findTopPriorityAmongNearest(37.0, 127.0, 10, 3))
+                .thenReturn(List.of(first, second, third));
 
         List<MountainRecommendationResponse> result = mountainService.getRecommendedMountains(
                 1L,
