@@ -65,6 +65,31 @@ public interface MountainRepository extends JpaRepository<Mountain, Long> {
     Optional<Mountain> findNearestByLatLng(@Param("lat") Double lat, @Param("lng") Double lng);
 
     /**
+     * 좌표에서 가까운 공개 산 nearestCount 개 중 우선순위(display_priority)가 높은 순으로 limit 개를 조회한다.
+     * 우선순위가 없는 산은 뒤로 밀린다.
+     */
+    @Query(
+            value = """
+                    SELECT nearest.* FROM (
+                        SELECT * FROM mountains
+                        WHERE location IS NOT NULL
+                          AND is_public = true
+                        ORDER BY location <-> ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography, id ASC
+                        LIMIT :nearestCount
+                    ) nearest
+                    ORDER BY nearest.display_priority ASC NULLS LAST, nearest.id ASC
+                    LIMIT :limit
+                    """,
+            nativeQuery = true
+    )
+    List<Mountain> findTopPriorityAmongNearest(
+            @Param("lat") Double lat,
+            @Param("lng") Double lng,
+            @Param("nearestCount") int nearestCount,
+            @Param("limit") int limit
+    );
+
+    /**
      * 사용자 좌표에서 반경(m) 이내의 공개 산을 거리순, 같은 거리면 ID순으로 반환한다.
      * ST_DWithin의 구면 거리(false)를 사용해 기존 최근접 조회(<->)와 기준을 맞춘다.
      * location의 GiST 인덱스로 범위를 제한하고, 드롭다운에 필요한 ID와 이름만 조회한다.

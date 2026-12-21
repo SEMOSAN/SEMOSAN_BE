@@ -34,7 +34,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -48,7 +47,8 @@ public class MountainService {
     private static final double DEFAULT_SEOUL_SW_LNG = 126.764;
     private static final double DEFAULT_SEOUL_NE_LAT = 37.715;
     private static final double DEFAULT_SEOUL_NE_LNG = 127.184;
-    private static final List<Long> DEFAULT_RECOMMENDED_MOUNTAIN_IDS = List.of(1L, 5L, 8L);
+    private static final int RECOMMENDATION_COUNT = 3;
+    private static final int NEARBY_RECOMMENDATION_CANDIDATES = 10;
 
     private final MountainRepository mountainRepository;
     private final CourseRepository courseRepository;
@@ -151,10 +151,10 @@ public class MountainService {
                 .orElse(null);
         if (onboarding == null) {
             userReader.findActiveUserById(userId);
-            return getDefaultRecommendedMountains();
+            return getNearbyRecommendedMountains(lat, lng);
         }
         if (onboarding.getUser().getOnboardingStatus() != OnboardingStatus.COMPLETE) {
-            return getDefaultRecommendedMountains();
+            return getNearbyRecommendedMountains(lat, lng);
         }
 
         FitnessLevel fitnessLevel = fitnessLevelCalculator.calculate(onboarding.getUser(), onboarding);
@@ -171,7 +171,7 @@ public class MountainService {
 
         return candidateByMountainId.values().stream()
                 .sorted(RecommendationCandidate.recommendationOrder())
-                .limit(3)
+                .limit(RECOMMENDATION_COUNT)
                 .map(candidate -> MountainRecommendationResponse.of(
                         candidate.mountain(),
                         candidate.evaluation().metrics()
@@ -189,14 +189,11 @@ public class MountainService {
         return next.rankingScore() > current.rankingScore() ? next : current;
     }
 
-    private List<MountainRecommendationResponse> getDefaultRecommendedMountains() {
-        Map<Long, Mountain> mountainById = mountainRepository.findAllById(DEFAULT_RECOMMENDED_MOUNTAIN_IDS)
-                .stream()
-                .collect(Collectors.toMap(Mountain::getId, mountain -> mountain));
-
-        return DEFAULT_RECOMMENDED_MOUNTAIN_IDS.stream()
-                .map(mountainById::get)
-                .filter(Objects::nonNull)
+    // 온보딩 정보가 없으면 레벨을 알 수 없으므로 요청 좌표 근처의 우선순위 높은 산을 추천한다.
+    private List<MountainRecommendationResponse> getNearbyRecommendedMountains(Double lat, Double lng) {
+        return mountainRepository.findTopPriorityAmongNearest(
+                        lat, lng, NEARBY_RECOMMENDATION_CANDIDATES, RECOMMENDATION_COUNT
+                ).stream()
                 .map(MountainRecommendationResponse::fromDefaultMountain)
                 .toList();
     }

@@ -1,5 +1,6 @@
 package com.semosan.api.domain.mountain.repository;
 
+import com.semosan.api.domain.mountain.entity.Mountain;
 import com.semosan.api.domain.mountain.repository.projection.MountainMapProjection;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,7 +18,7 @@ import java.util.stream.IntStream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
-/** 실제 DB에서 지도 조회 쿼리의 우선순위 매핑과 V51 시드를 검증한다. 데이터는 테스트마다 롤백한다. */
+/** 실제 DB에서 지도 조회와 근처 추천 쿼리의 우선순위 처리, V51 시드를 검증한다. 데이터는 테스트마다 롤백한다. */
 @SpringBootTest(classes = MountainMapQueryRepositoryTest.TestConfig.class)
 @ActiveProfiles("test")
 @Transactional
@@ -52,6 +53,23 @@ class MountainMapQueryRepositoryTest {
         assertThat(mountainRepository.findInBBoxWithUserHikingStats(-1L, -31.0, -121.0, -30.0, -120.0))
                 .extracting(MountainMapProjection::getId)
                 .containsExactly(inside);
+    }
+
+    @Test
+    void findTopPriorityAmongNearestPicksByPriorityWithinNearestCandidates() {
+        Long nearestUnranked = insertMountain("가장 가깝지만 순위 없음", -30.01, -120.0, null);
+        Long second = insertMountain("가까운 9위", -30.02, -120.0, 9);
+        Long first = insertMountain("가까운 5위", -30.03, -120.0, 5);
+        insertMountain("후보 밖 1위", -31.0, -120.0, 1);
+        Long hidden = insertMountain("비공개 1위", -30.0, -120.0, 1);
+        jdbcTemplate.update("UPDATE mountains SET is_public = false WHERE id = ?", hidden);
+
+        assertThat(mountainRepository.findTopPriorityAmongNearest(-30.0, -120.0, 3, 3))
+                .extracting(Mountain::getId)
+                .containsExactly(first, second, nearestUnranked);
+        assertThat(mountainRepository.findTopPriorityAmongNearest(-30.0, -120.0, 3, 1))
+                .extracting(Mountain::getId)
+                .containsExactly(first);
     }
 
     @Test

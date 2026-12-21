@@ -111,7 +111,8 @@ public interface MountainControllerDocs {
     @Operation(
             summary = "레벨 맞춤 산 추천 (홈 화면)",
             description = "로그인 사용자의 온보딩/신체 정보로 체력 레벨을 산정하고, "
-                    + "KOMOUNT 코스 점수 기준으로 산 3개를 추천합니다."
+                    + "KOMOUNT 코스 점수 기준으로 산 3개를 추천합니다. "
+                    + "온보딩을 완료하지 않은 사용자에게는 요청 좌표에서 가까운 산 10개 중 우선순위가 높은 3개를 추천합니다."
     )
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(
