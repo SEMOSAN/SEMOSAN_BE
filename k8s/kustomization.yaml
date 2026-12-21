@@ -16,4 +16,4 @@ resources:
   - monitoring/prometheusrule.yaml
 images:
   - name: ghcr.io/semosan/semosan_be
-    newTag: 78e7221a696e87bdd1ad4c9487732fc1a71445de
+    newTag: 43bce650b74ab711217ae8bbc7a8dc0f9825783e
