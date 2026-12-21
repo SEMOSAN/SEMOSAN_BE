@@ -30,6 +30,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -93,7 +94,18 @@ public class MountainService {
         List<MountainTheme> activeThemes = findActiveThemes();
         Map<Long, List<MountainTheme>> themesByMountainId = findThemesByMountainId(activeThemes, projections);
 
-        List<MountainMapResponse> mountains = projections.stream()
+        // 앱은 이 응답에서 다녀온 산과 테마 산을 골라 쓰므로, 둘은 우선순위에 밀려 빠지면 안 된다.
+        Set<Long> alwaysVisibleIds = new HashSet<>(themesByMountainId.keySet());
+        projections.stream()
+                .filter(MountainService::isVisited)
+                .forEach(projection -> alwaysVisibleIds.add(projection.getId()));
+
+        List<MountainMapResponse> mountains = MapMountainSelector.select(
+                        projections,
+                        alwaysVisibleIds,
+                        resolvedNeLat - resolvedSwLat,
+                        resolvedNeLng - resolvedSwLng
+                ).stream()
                 .map(projection -> MountainMapResponse.from(
                         projection,
                         themesByMountainId.getOrDefault(projection.getId(), List.of())
@@ -101,6 +113,10 @@ public class MountainService {
                 .toList();
         boolean hasHikingRecord = hikingMemberRepository.existsByUser_Id(userId);
         return MountainMapListResponse.of(hasHikingRecord, activeThemes, mountains);
+    }
+
+    private static boolean isVisited(MountainMapProjection projection) {
+        return projection.getVisitCount() != null && projection.getVisitCount() > 0;
     }
 
     private List<MountainTheme> findActiveThemes() {

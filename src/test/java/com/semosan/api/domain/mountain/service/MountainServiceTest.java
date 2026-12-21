@@ -6,6 +6,7 @@ import com.semosan.api.domain.hiking.repository.HikingMemberRepository;
 import com.semosan.api.domain.mountain.dto.response.MountainDetailResponse;
 import com.semosan.api.domain.mountain.dto.response.MountainListResponse;
 import com.semosan.api.domain.mountain.dto.response.MountainMapListResponse;
+import com.semosan.api.domain.mountain.dto.response.MountainMapResponse;
 import com.semosan.api.domain.mountain.dto.response.MountainRecommendationResponse;
 import com.semosan.api.domain.mountain.entity.Course;
 import com.semosan.api.domain.mountain.entity.Mountain;
@@ -273,6 +274,7 @@ class MountainServiceTest {
     void getMountainsForMapReturnsActiveThemesInPriorityOrder() throws Exception {
         MountainMapProjection sunriseAndSnow = mapProjection(1L, 0L);
         MountainMapProjection plain = mapProjection(2L, 0L);
+        when(plain.getLatitude()).thenReturn(37.9);
         when(mountainRepository.findInBBoxWithUserHikingStats(
                 1L, 37.0, 126.0, 38.0, 127.0))
                 .thenReturn(List.of(sunriseAndSnow, plain));
@@ -294,6 +296,29 @@ class MountainServiceTest {
         assertThat(response.mountains().get(0).themes())
                 .containsExactly(MountainTheme.SUNRISE, MountainTheme.SNOW);
         assertThat(response.mountains().get(1).themes()).isEmpty();
+    }
+
+    @Test
+    void getMountainsForMapKeepsVisitedAndThemeMountainsHiddenByPriority() throws Exception {
+        MountainMapProjection top = mapProjection(1L, 0L);
+        MountainMapProjection visited = mapProjection(2L, 1L);
+        MountainMapProjection themed = mapProjection(3L, 0L);
+        MountainMapProjection hidden = mock(MountainMapProjection.class);
+        when(hidden.getId()).thenReturn(4L);
+        when(hidden.getLatitude()).thenReturn(37.5);
+        when(hidden.getLongitude()).thenReturn(127.0);
+        when(mountainRepository.findInBBoxWithUserHikingStats(1L, 37.0, 126.0, 38.0, 127.0))
+                .thenReturn(List.of(top, visited, themed, hidden));
+        when(mountainThemeSettingRepository.findByIsActiveTrue())
+                .thenReturn(List.of(MountainThemeSetting.create(MountainTheme.SUNRISE, true)));
+        Mountain themedMountain = mountain(3L, "태백산");
+        when(mountainThemeSpotRepository.findByThemesAndMountainIds(
+                List.of(MountainTheme.SUNRISE), List.of(1L, 2L, 3L, 4L)))
+                .thenReturn(List.of(themeSpot(themedMountain, MountainTheme.SUNRISE)));
+
+        MountainMapListResponse response = mountainService.getMountainsForMap(1L, 37.0, 126.0, 38.0, 127.0);
+
+        assertThat(response.mountains()).extracting(MountainMapResponse::id).containsExactly(1L, 2L, 3L);
     }
 
     @Test

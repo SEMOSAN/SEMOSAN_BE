@@ -132,7 +132,7 @@ public interface MountainRepository extends JpaRepository<Mountain, Long> {
     /**
      * 지도 뷰포트(BBox) 안의 산을 조회한다.
      * `&&` : PostGIS bbox 겹침 연산자, GIST 인덱스(idx_mountains_location)로 가속됨.
-     * location 은 point 데이터라 bbox 겹침 = 포함이므로 ST_Intersects 없이 `&&`만으로 충분하다.
+     * geography 의 `&&` 는 3차원 bbox 로 비교해 화면보다 넓게 잡히므로, 위경도 조건으로 화면 밖 산을 걸러낸다.
      */
     @Query(
             value = """
@@ -142,11 +142,14 @@ public interface MountainRepository extends JpaRepository<Mountain, Long> {
                         m.latitude AS latitude,
                         m.longitude AS longitude,
                         COUNT(hm.user_id) AS visitCount,
-                        m.image_urls->>0 AS imageUrl
+                        m.image_urls->>0 AS imageUrl,
+                        m.display_priority AS displayPriority
                     FROM mountains m
                     LEFT JOIN hiking_records hr ON hr.mountain_id = m.id
                     LEFT JOIN hiking_members hm ON hm.hiking_record_id = hr.id AND hm.user_id = :userId
                     WHERE m.location && ST_MakeEnvelope(:swLng, :swLat, :neLng, :neLat, 4326)::geography
+                      AND m.latitude BETWEEN :swLat AND :neLat
+                      AND m.longitude BETWEEN :swLng AND :neLng
                       AND m.is_public = true
                     GROUP BY m.id
                     ORDER BY m.id

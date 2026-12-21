@@ -77,6 +77,8 @@ public interface MountainControllerDocs {
     @Operation(
             summary = "지도 영역 내 산 조회 (홈 화면)",
             description = "지도 화면에 표시할 산 목록을 BBox(남서/북동 좌표) 기준으로 조회합니다. "
+                    + "영역을 칸으로 나눠 칸마다 우선순위가 가장 높은 산만 반환하므로, 확대할수록 나머지 산이 나옵니다. "
+                    + "다녀온 산과 켜져 있는 시즌 테마의 산은 우선순위와 상관없이 항상 포함됩니다. "
                     + "로그인한 사용자의 등산 기록을 기반으로 visited, visitCount, imageUrl이 채워집니다. "
                     + "activeThemes 는 현재 켜져 있는 시즌 테마(SUNRISE, SNOW)이며 꺼져 있으면 빈 배열입니다. "
                     + "여러 개면 앞에 있는 테마가 우선입니다. "
