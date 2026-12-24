@@ -4,6 +4,7 @@ import com.semosan.api.common.exception.GeneralException;
 import com.semosan.api.common.status.ErrorStatus;
 import com.semosan.api.domain.user.dto.command.CreateUserOnboardingCommand;
 import com.semosan.api.domain.user.dto.command.OAuthUserProfile;
+import com.semosan.api.domain.user.dto.command.OAuthUserResult;
 import com.semosan.api.domain.user.dto.command.UpdateUserProfileCommand;
 import com.semosan.api.domain.user.dto.request.UpdateUserProfileRequest;
 import com.semosan.api.domain.user.entity.User;
@@ -39,12 +40,13 @@ public class UserService {
 
     // OAuth 유저 조회 후 없으면 신규 생성합니다.
     @Transactional
-    public User findOrRegisterOAuthUser(
+    public OAuthUserResult findOrRegisterOAuthUser(
             OAuthUserProfile profile, OAuthProvider provider, DeviceType deviceType
     ) {
         return userRepository.findByOauthIdAndOauthProvider(profile.oauthId(), provider)
                 .filter(user -> !user.isDeleted())
-                .orElseGet(() -> registerOAuthUser(profile, provider, deviceType));
+                .map(user -> new OAuthUserResult(user, false))
+                .orElseGet(() -> new OAuthUserResult(registerOAuthUser(profile, provider, deviceType), true));
     }
 
     // OAuth 신규 가입 유저를 생성하고 가입 알림 이벤트를 발행합니다.

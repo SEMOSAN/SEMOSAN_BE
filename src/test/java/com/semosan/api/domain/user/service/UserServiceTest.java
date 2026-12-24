@@ -4,6 +4,7 @@ import com.semosan.api.common.exception.GeneralException;
 import com.semosan.api.common.status.ErrorStatus;
 import com.semosan.api.domain.user.dto.command.CreateUserOnboardingCommand;
 import com.semosan.api.domain.user.dto.command.OAuthUserProfile;
+import com.semosan.api.domain.user.dto.command.OAuthUserResult;
 import com.semosan.api.domain.user.dto.request.UpdateUserProfileRequest;
 import com.semosan.api.domain.user.entity.User;
 import com.semosan.api.domain.user.entity.UserOnboarding;
@@ -71,12 +72,14 @@ class UserServiceTest {
         when(userRepository.findByOauthIdAndOauthProvider("kakao-id", OAuthProvider.KAKAO))
                 .thenReturn(Optional.of(user));
 
-        User result = userService.findOrRegisterOAuthUser(
+        OAuthUserResult registration = userService.findOrRegisterOAuthUser(
                 new OAuthUserProfile("kakao-id", "new@example.com", "new-name"),
                 OAuthProvider.KAKAO,
                 DeviceType.ANDROID
         );
+        User result = registration.user();
 
+        assertThat(registration.isNewUser()).isFalse();
         assertThat(result).isSameAs(user);
     }
 
@@ -87,12 +90,14 @@ class UserServiceTest {
         when(defaultNicknameGenerator.generate()).thenReturn("용감한등산러1234");
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        User result = userService.findOrRegisterOAuthUser(
+        OAuthUserResult registration = userService.findOrRegisterOAuthUser(
                 new OAuthUserProfile("kakao-id", "user@example.com", "name"),
                 OAuthProvider.KAKAO,
                 DeviceType.IOS
         );
+        User result = registration.user();
 
+        assertThat(registration.isNewUser()).isTrue();
         verify(userRepository).save(result);
         verify(userNotificationSettingRepository).save(any());
         assertThat(result.getOauthId()).isEqualTo("kakao-id");
@@ -121,12 +126,14 @@ class UserServiceTest {
         when(defaultNicknameGenerator.generate()).thenReturn("씩씩한산악인5391");
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        User result = userService.findOrRegisterOAuthUser(
+        OAuthUserResult registration = userService.findOrRegisterOAuthUser(
                 new OAuthUserProfile("kakao-id", "user@example.com", "name"),
                 OAuthProvider.KAKAO,
                 DeviceType.IOS
         );
+        User result = registration.user();
 
+        assertThat(registration.isNewUser()).isTrue();
         verify(userRepository).save(result);
         verify(userNotificationSettingRepository).save(any());
         assertThat(result).isNotSameAs(deletedUser);
@@ -142,12 +149,14 @@ class UserServiceTest {
         when(defaultNicknameGenerator.generate()).thenReturn("빠른하이커1204");
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        User result = userService.findOrRegisterOAuthUser(
+        OAuthUserResult registration = userService.findOrRegisterOAuthUser(
                 new OAuthUserProfile("apple-id", "user@example.com", "apple-name"),
                 OAuthProvider.APPLE,
                 DeviceType.IOS
         );
+        User result = registration.user();
 
+        assertThat(registration.isNewUser()).isTrue();
         verify(userRepository).save(result);
         verify(userNotificationSettingRepository).save(any());
         assertThat(result.getOauthId()).isEqualTo("apple-id");

@@ -46,7 +46,7 @@ class OAuthServiceTest {
                         new KakaoUserInfoResponse.KakaoAccount.Profile("카카오", "https://example.com/profile.png")
                 )
         );
-        OAuthLoginResponse expected = new OAuthLoginResponse(1L, "access", "refresh", false);
+        OAuthLoginResponse expected = new OAuthLoginResponse(1L, "access", "refresh", false, false);
         when(oAuthKakaoClient.getKakaoUserInfo("kakao-token")).thenReturn(userInfo);
         when(oAuthLoginProcessor.login(
                 org.mockito.ArgumentMatchers.any(),
@@ -67,7 +67,7 @@ class OAuthServiceTest {
     @Test
     void kakaoLoginAllowsMissingAccountFields() {
         KakaoUserInfoResponse userInfo = new KakaoUserInfoResponse(12345L, null);
-        OAuthLoginResponse expected = new OAuthLoginResponse(1L, "access", "refresh", false);
+        OAuthLoginResponse expected = new OAuthLoginResponse(1L, "access", "refresh", false, false);
         when(oAuthKakaoClient.getKakaoUserInfo("kakao-token")).thenReturn(userInfo);
         when(oAuthLoginProcessor.login(
                 org.mockito.ArgumentMatchers.any(),
@@ -91,7 +91,7 @@ class OAuthServiceTest {
                 12345L,
                 new KakaoUserInfoResponse.KakaoAccount("kakao@example.com", null)
         );
-        OAuthLoginResponse expected = new OAuthLoginResponse(1L, "access", "refresh", false);
+        OAuthLoginResponse expected = new OAuthLoginResponse(1L, "access", "refresh", false, false);
         when(oAuthKakaoClient.getKakaoUserInfo("kakao-token")).thenReturn(userInfo);
         when(oAuthLoginProcessor.login(
                 org.mockito.ArgumentMatchers.any(),
@@ -112,7 +112,7 @@ class OAuthServiceTest {
     @Test
     void appleLoginConvertsClaimsToOAuthProfile() {
         Claims claims = mock(Claims.class);
-        OAuthLoginResponse expected = new OAuthLoginResponse(1L, "access", "refresh", false);
+        OAuthLoginResponse expected = new OAuthLoginResponse(1L, "access", "refresh", false, false);
         when(oAuthAppleClient.getAppleClaims("identity-token")).thenReturn(claims);
         when(claims.getSubject()).thenReturn("apple-sub");
         when(claims.get("email", String.class)).thenReturn("apple@example.com");

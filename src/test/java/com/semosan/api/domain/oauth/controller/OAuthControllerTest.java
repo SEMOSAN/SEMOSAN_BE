@@ -30,7 +30,7 @@ class OAuthControllerTest {
     @Test
     void kakaoLoginReturnsSuccessResponse() {
         OAuthKakaoLoginRequest request = new OAuthKakaoLoginRequest("kakao-token", DeviceType.IOS);
-        OAuthLoginResponse loginResponse = new OAuthLoginResponse(1L, "access", "refresh", true);
+        OAuthLoginResponse loginResponse = new OAuthLoginResponse(1L, "access", "refresh", true, false);
         when(oAuthService.kakaoLogin(request)).thenReturn(loginResponse);
 
         ResponseEntity<ApiResponse<OAuthLoginResponse>> response = oAuthController.kakaoLogin(request);
@@ -43,7 +43,7 @@ class OAuthControllerTest {
     @Test
     void appleLoginReturnsSuccessResponse() {
         OAuthAppleLoginRequest request = new OAuthAppleLoginRequest("identity-token", "애플", DeviceType.ANDROID);
-        OAuthLoginResponse loginResponse = new OAuthLoginResponse(1L, "access", "refresh", false);
+        OAuthLoginResponse loginResponse = new OAuthLoginResponse(1L, "access", "refresh", false, false);
         when(oAuthService.appleLogin(request)).thenReturn(loginResponse);
 
         ResponseEntity<ApiResponse<OAuthLoginResponse>> response = oAuthController.appleLogin(request);
